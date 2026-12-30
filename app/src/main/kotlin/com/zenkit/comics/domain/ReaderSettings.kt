@@ -34,7 +34,19 @@ data class ReaderSettings(
     val webtoonGap: Boolean = true,
     val background: ReaderBackground = ReaderBackground.BLACK,
     val keepScreenOn: Boolean = true,
-)
+    /** 双页拼合时第一页（封面）单独占一屏。 */
+    val doublePageCover: Boolean = false,
+    /** 屏幕亮度系数：1 为系统原亮度，越低通过黑色遮罩压暗。 */
+    val brightness: Float = 1f,
+    /** 阅读时用音量键翻页（音量上 = 上一页，音量下 = 下一页）。 */
+    val volumeKeys: Boolean = false,
+) {
+    companion object {
+        const val MIN_BRIGHTNESS = 0.2f
+
+        fun clampBrightness(value: Float): Float = value.coerceIn(MIN_BRIGHTNESS, 1f)
+    }
+}
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

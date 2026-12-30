@@ -27,6 +27,16 @@ object ShelfSorter {
         )
     }
 
+    /** 按关键字筛选书名或作者（大小写不敏感，首尾空白忽略）；空关键字返回原列表。 */
+    fun search(items: List<ShelfComic>, query: String): List<ShelfComic> {
+        val keyword = query.trim()
+        if (keyword.isEmpty()) return items
+        return items.filter { item ->
+            item.comic.title.contains(keyword, ignoreCase = true) ||
+                item.comic.author?.contains(keyword, ignoreCase = true) == true
+        }
+    }
+
     /** 最近读过的一本，作为书架顶部「继续阅读」入口；没有阅读记录时返回 null。 */
     fun recentlyRead(items: List<ShelfComic>): ShelfComic? = items
         .filter { it.lastReadAt != null }

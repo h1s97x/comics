@@ -9,11 +9,23 @@ data class Spread(val pages: List<Int>)
 
 /** 把页面序列按阅读模式编排成翻页单元。单页 / 卷轴每页一个单元；双页拼合时宽图单独占整行。 */
 object SpreadLayout {
-    fun build(pageCount: Int, sizes: List<PageSize?>, mode: ReadingMode): List<Spread> {
+    /**
+     * @param coverAlone 双页拼合时第一页（通常是封面）单独占一屏，从第二页起再两两配对。
+     */
+    fun build(
+        pageCount: Int,
+        sizes: List<PageSize?>,
+        mode: ReadingMode,
+        coverAlone: Boolean = false,
+    ): List<Spread> {
         if (pageCount <= 0) return emptyList()
         if (mode != ReadingMode.DOUBLE) return (0 until pageCount).map { Spread(listOf(it)) }
         val spreads = ArrayList<Spread>(pageCount)
         var index = 0
+        if (coverAlone && pageCount > 1) {
+            spreads += Spread(listOf(0))
+            index = 1
+        }
         while (index < pageCount) {
             if (sizes.getOrNull(index)?.isWide == true) {
                 spreads += Spread(listOf(index))

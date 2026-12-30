@@ -99,4 +99,22 @@ class ShelfSorterTest {
         assertEquals(0, unread.currentPage)
         assertEquals(0f, unread.percent)
     }
+
+    @Test
+    fun `search matches title or author ignoring case and trimming`() {
+        assertEquals(listOf(2L, 3L), ShelfSorter.search(items, "alpha").map { it.comic.id })
+        assertEquals(listOf(1L), ShelfSorter.search(items, "  ZETA ").map { it.comic.id })
+        assertEquals(listOf(3L), ShelfSorter.search(items, "gamma").map { it.comic.id })
+    }
+
+    @Test
+    fun `blank query returns the original list`() {
+        assertEquals(items, ShelfSorter.search(items, ""))
+        assertEquals(items, ShelfSorter.search(items, "   "))
+    }
+
+    @Test
+    fun `search without matches returns empty`() {
+        assertTrue(ShelfSorter.search(items, "不存在的关键字").isEmpty())
+    }
 }

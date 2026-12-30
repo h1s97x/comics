@@ -86,4 +86,44 @@ class SpreadLayoutTest {
         assertTrue(!portrait().isWide)
         assertTrue(!PageSize(0, 0).isWide)
     }
+
+    @Test
+    fun `cover alone keeps the first page on its own spread`() {
+        val sizes = List(5) { portrait() }
+
+        val spreads = SpreadLayout.build(5, sizes, ReadingMode.DOUBLE, coverAlone = true)
+
+        assertEquals(
+            listOf(Spread(listOf(0)), Spread(listOf(1, 2)), Spread(listOf(3, 4))),
+            spreads,
+        )
+    }
+
+    @Test
+    fun `cover alone still honours wide pages`() {
+        val sizes = listOf(portrait(), wide(), portrait(), portrait())
+
+        val spreads = SpreadLayout.build(4, sizes, ReadingMode.DOUBLE, coverAlone = true)
+
+        assertEquals(
+            listOf(Spread(listOf(0)), Spread(listOf(1)), Spread(listOf(2, 3))),
+            spreads,
+        )
+    }
+
+    @Test
+    fun `cover alone is ignored for a single page and other modes`() {
+        assertEquals(
+            listOf(Spread(listOf(0))),
+            SpreadLayout.build(1, listOf(portrait()), ReadingMode.DOUBLE, coverAlone = true),
+        )
+        assertEquals(
+            listOf(Spread(listOf(0)), Spread(listOf(1)), Spread(listOf(2))),
+            SpreadLayout.build(3, List(3) { portrait() }, ReadingMode.SINGLE, coverAlone = true),
+        )
+        assertEquals(
+            listOf(Spread(listOf(0)), Spread(listOf(1))),
+            SpreadLayout.build(2, List(2) { portrait() }, ReadingMode.SCROLL, coverAlone = true),
+        )
+    }
 }
