@@ -1,0 +1,245 @@
+package com.zenkit.comics.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.dp
+import com.zenkit.comics.domain.Comic
+import com.zenkit.comics.ui.ComicsViewModel
+import com.zenkit.comics.ui.theme.LocalComicsPalette
+
+const val COVER_REQ_WIDTH = 360
+const val COVER_REQ_HEIGHT = 480
+
+/** 书架封面：按 360×480 降采样解码并走内存缓存，避免大图在列表中 OOM。 */
+@Composable
+fun ComicCoverImage(
+    viewModel: ComicsViewModel,
+    comic: Comic,
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalComicsPalette.current
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = comic.id, key2 = comic.coverKey) {
+        value = viewModel.coverBitmap(comic, COVER_REQ_WIDTH, COVER_REQ_HEIGHT)
+    }
+    Box(modifier.background(palette.surfaceAlt), contentAlignment = Alignment.Center) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            ComicsIcon(
+                kind = ComicsIconKind.Archive,
+                contentDescription = null,
+                tint = palette.muted.copy(alpha = 0.5f),
+                size = 30.dp,
+            )
+        }
+    }
+}
+
+/**
+ * 翻页模式单页：异步加载降采样位图，点击左 / 中 / 右区域触发翻页或呼出工具栏，
+ * 双击在 1x 与 2x 间切换缩放（放大时单指拖动平移）。
+ */
+@Composable
+fun ZoomablePage(
+    viewModel: ComicsViewModel,
+    pageIndex: Int,
+    reqW: Int,
+    reqH: Int,
+    background: Color,
+    onTapLeft: () -> Unit,
+    onTapRight: () -> Unit,
+    onTapCenter: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = pageIndex, key2 = reqW, key3 = reqH) {
+        value = viewModel.pageBitmap(pageIndex, reqW, reqH)
+    }
+    var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
+    var offset by remember(pageIndex) { mutableStateOf(Offset.Zero) }
+    var viewWidth by remember { mutableStateOf(1) }
+    val zoomed = scale > 1.01f
+    val zoomedState = rememberUpdatedState(zoomed)
+    LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(background)
+            .clipToBounds()
+            .onSizeChanged { viewWidth = it.width.coerceAtLeast(1) }
+            .pointerInput(pageIndex) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2f
+                            offset = Offset.Zero
+                        }
+                    },
+                    onTap = { position ->
+                        if (!zoomedState.value) {
+                            val third = viewWidth / 3f
+                            when {
+                                position.x < third -> onTapLeft()
+                                position.x > third * 2f -> onTapRight()
+                                else -> onTapCenter()
+                            }
+                        }
+                    },
+                )
+            }
+            .pointerInput(pageIndex, zoomed) {
+                if (zoomed) {
+                    detectDragGestures { change, dragAmount ->
+                        offset += dragAmount
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "第 ${pageIndex + 1} 页",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    },
+            )
+        } else {
+            CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.6f),
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+    }
+}
+
+/** 纵向卷轴（Webtoon）单页：按页面宽高比占位，解码宽度对齐屏幕宽度，支持双击缩放。 */
+@Composable
+fun WebtoonPage(
+    viewModel: ComicsViewModel,
+    pageIndex: Int,
+    aspectRatio: Float,
+    reqW: Int,
+    background: Color,
+    onTapCenter: () -> Unit,
+    onZoomChanged: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = pageIndex, key2 = reqW) {
+        value = viewModel.pageBitmap(pageIndex, reqW, 0)
+    }
+    var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
+    var offset by remember(pageIndex) { mutableStateOf(Offset.Zero) }
+    val zoomed = scale > 1.01f
+    val zoomedState = rememberUpdatedState(zoomed)
+    LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(aspectRatio.coerceIn(0.05f, 6f))
+            .background(background)
+            .clipToBounds()
+            .pointerInput(pageIndex) {
+                detectTapGestures(
+                    onDoubleTap = {
+                        if (scale > 1f) {
+                            scale = 1f
+                            offset = Offset.Zero
+                        } else {
+                            scale = 2f
+                            offset = Offset.Zero
+                        }
+                    },
+                    onTap = { if (!zoomedState.value) onTapCenter() },
+                )
+            }
+            .pointerInput(pageIndex, zoomed) {
+                if (zoomed) {
+                    detectDragGestures { change, dragAmount ->
+                        offset += dragAmount
+                        change.consume()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = "第 ${pageIndex + 1} 页",
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                    },
+            )
+        } else {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.4f),
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
