@@ -12,6 +12,7 @@ import com.zenkit.comics.data.ComicRepository
 import com.zenkit.comics.data.ComicScanner
 import com.zenkit.comics.data.ImportResult
 import com.zenkit.comics.data.PageImageLoader
+import com.zenkit.comics.data.PageSizeStore
 import com.zenkit.comics.data.SettingsStore
 import com.zenkit.comics.domain.AppSettings
 import com.zenkit.comics.domain.Bookmark
@@ -171,9 +172,7 @@ class ComicsViewModel(
                     val src = ComicScanner.open(comic).also { opened = it }
                     val pages = src.pages
                     if (pages.isEmpty()) error("没有可显示的页面")
-                    val sizes = pages.indices.map { idx ->
-                        runCatching { BitmapDecoding.decodeBounds { src.openPage(idx) } }.getOrNull()
-                    }
+                    val sizes = loadPageSizes(comic, src, pages.size)
                     val snapshot = settingsStore.settings.first()
                     LoadedReader(comic, src, sizes, snapshot.reader.readingMode)
                 }
@@ -218,6 +217,23 @@ class ComicsViewModel(
                 },
             )
         }
+    }
+
+    /**
+     * 页面尺寸：优先复用磁盘缓存（sizes.v1）。可随机访问的来源（目录 / ZIP / EPUB）补齐缺失项并落盘；
+     * 顺序解压来源（RAR / 7Z）不预先解压全本，缺失尺寸等页面真正解码时再记录。
+     */
+    private fun loadPageSizes(comic: Comic, src: ComicPageSource, pageCount: Int): List<PageSize?> {
+        val cached = PageSizeStore.load(comic.sourcePath)
+        val sizes = MutableList<PageSize?>(pageCount) { cached[it] }
+        if (!comic.format.randomAccess) return sizes
+        for (idx in 0 until pageCount) {
+            if (sizes[idx] != null) continue
+            val bounds = runCatching { BitmapDecoding.decodeBounds { src.openPage(idx) } }.getOrNull() ?: continue
+            sizes[idx] = bounds
+            PageSizeStore.append(comic.sourcePath, idx, bounds)
+        }
+        return sizes
     }
 
     /** 阅读页出错后重试。 */
@@ -308,11 +324,37 @@ class ComicsViewModel(
     suspend fun pageBitmap(pageIndex: Int, reqW: Int, reqH: Int): Bitmap? {
         val state = _reader.value
         val src = source ?: return null
-        if (state.book == null || state.bookId != sourceBookId) return null
+        val book = state.book ?: return null
+        if (state.bookId != sourceBookId) return null
         if (pageIndex !in state.pages.indices) return null
-        return withContext(Dispatchers.IO) {
-            runCatching { imageLoader.loadPage(state.bookId, pageIndex, reqW, reqH) { src.openPage(pageIndex) } }.getOrNull()
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                imageLoader.loadPage(
+                    bookId = state.bookId,
+                    pageIndex = pageIndex,
+                    reqW = reqW,
+                    reqH = reqH,
+                    materialize = src.materializeOnOpen,
+                ) { src.openPage(pageIndex) }
+            }.getOrNull()
+        } ?: return null
+        recordPageSize(book, pageIndex, loaded.size)
+        return loaded.bitmap
+    }
+
+    /** 懒加载来源首次解码后补记页面宽高：更新内存状态、落盘并按需重算双页拼合。 */
+    private suspend fun recordPageSize(book: Comic, pageIndex: Int, size: PageSize?) {
+        if (size == null) return
+        if (_reader.value.pageSizes.getOrNull(pageIndex) != null) return
+        _reader.update { current ->
+            if (current.bookId != book.id || pageIndex !in current.pageSizes.indices || current.pageSizes[pageIndex] != null) {
+                current
+            } else {
+                current.copy(pageSizes = current.pageSizes.toMutableList().also { it[pageIndex] = size })
+            }
         }
+        withContext(Dispatchers.IO) { PageSizeStore.append(book.sourcePath, pageIndex, size) }
+        recomputeSpreads(_settings.value.reader)
     }
 
     suspend fun coverBitmap(book: Comic, reqW: Int, reqH: Int): Bitmap? = withContext(Dispatchers.IO) {
@@ -332,7 +374,7 @@ class ComicsViewModel(
 
     private fun recomputeSpreads(readerSettings: ReaderSettings) {
         val state = _reader.value
-        if (state.loading || state.book == null || state.pageSizes.isEmpty()) return
+        if (state.loading || state.book == null) return
         val spreads = SpreadLayout.build(state.pages.size, state.pageSizes, readerSettings.readingMode)
         if (spreads != state.spreads) {
             _reader.update { it.copy(spreads = spreads) }

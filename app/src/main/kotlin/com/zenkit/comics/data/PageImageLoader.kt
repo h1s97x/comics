@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.LruCache
 import com.zenkit.comics.domain.Comic
+import com.zenkit.comics.domain.PageSize
+import java.io.ByteArrayInputStream
 import java.io.InputStream
 
 /** 按字节数计量的位图内存缓存，避免翻页与书架封面重复解码导致 OOM。 */
@@ -34,23 +36,36 @@ class PageBitmapCache(maxBytes: Int) {
     }
 }
 
+/** 解码后的页面：位图与（本次新解码才有的）原始尺寸；命中内存缓存时 size 为 null。 */
+data class LoadedPage(val bitmap: Bitmap, val size: PageSize? = null)
+
 /** 页面与封面解码入口：先查内存缓存，未命中时按目标尺寸降采样解码。 */
 class PageImageLoader(
     context: Context,
     private val cache: PageBitmapCache = PageBitmapCache.defaultFor(context),
 ) {
+    /**
+     * @param materialize 来源每次 open 都会整条解压（RAR / 7Z）时传 true：只读一次整页字节再解码，
+     * 避免"读边界 + 解码"两次解压。
+     */
     fun loadPage(
         bookId: Long,
         pageIndex: Int,
         reqW: Int,
         reqH: Int,
+        materialize: Boolean = false,
         open: () -> InputStream,
-    ): Bitmap? {
+    ): LoadedPage? {
         val key = "$bookId:page:$pageIndex:$reqW:$reqH"
-        cache.get(key)?.let { return it }
-        val bitmap = BitmapDecoding.decodeSampled(open, reqW, reqH) ?: return null
-        cache.put(key, bitmap)
-        return bitmap
+        cache.get(key)?.let { return LoadedPage(it) }
+        val decoded = if (materialize) {
+            val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return null
+            BitmapDecoding.decodeSampledWithSize({ ByteArrayInputStream(bytes) }, reqW, reqH)
+        } else {
+            BitmapDecoding.decodeSampledWithSize(open, reqW, reqH)
+        } ?: return null
+        cache.put(key, decoded.bitmap)
+        return LoadedPage(decoded.bitmap, decoded.size)
     }
 
     fun loadCover(book: Comic, reqW: Int, reqH: Int, sourceFactory: (Comic) -> ComicPageSource): Bitmap? {
@@ -60,7 +75,12 @@ class PageImageLoader(
         val bitmap = try {
             val coverKey = source.coverKey ?: source.pages.firstOrNull() ?: return null
             runCatching {
-                BitmapDecoding.decodeSampled({ source.openEntry(coverKey) }, reqW, reqH)
+                if (source.materializeOnOpen) {
+                    val bytes = source.openEntry(coverKey).use { it.readBytes() }
+                    BitmapDecoding.decodeSampled({ ByteArrayInputStream(bytes) }, reqW, reqH)
+                } else {
+                    BitmapDecoding.decodeSampled({ source.openEntry(coverKey) }, reqW, reqH)
+                }
             }.getOrNull()
         } finally {
             runCatching { source.close() }
