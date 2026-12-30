@@ -1,8 +1,5 @@
 package com.zenkit.comics.domain
 
-import java.io.ByteArrayInputStream
-import javax.xml.parsers.DocumentBuilderFactory
-
 /** 从 ComicInfo.xml 提取的元数据。 */
 data class ComicInfo(
     val title: String? = null,
@@ -13,19 +10,7 @@ data class ComicInfo(
 /** ComicInfo.xml（ComicRack 约定）宽松解析：字段缺失或 XML 异常时返回 null。 */
 object ComicInfoParser {
     fun parse(xml: String): ComicInfo? {
-        if (xml.isBlank()) return null
-        val document = try {
-            val factory = DocumentBuilderFactory.newInstance().apply {
-                isNamespaceAware = false
-                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
-                setFeature("http://xml.org/sax/features/external-general-entities", false)
-                setFeature("http://xml.org/sax/features/external-parameter-entities", false)
-                isExpandEntityReferences = false
-            }
-            factory.newDocumentBuilder().parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
-        } catch (_: Exception) {
-            return null
-        }
+        val document = SafeXml.parse(xml) ?: return null
         val root = document.documentElement ?: return null
         val series = root.childText("Series")
         val issueTitle = root.childText("Title")
