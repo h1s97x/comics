@@ -19,7 +19,7 @@ sealed interface ImportResult {
     data class Failure(val message: String) : ImportResult
 }
 
-/** 通过系统文件选择器（SAF）导入漫画：文件夹、ZIP / CBZ 复制到应用私有目录后入库。 */
+/** 通过系统文件选择器（SAF）导入漫画：文件夹或 ZIP / RAR / 7Z / EPUB 等压缩包复制到应用私有目录后入库。 */
 class ComicImporter(
     private val resolver: ContentResolver,
     private val fileStore: ComicFileStore,
@@ -38,6 +38,7 @@ class ComicImporter(
             if (scanned.pages.isEmpty()) {
                 return fail(staging, "文件夹中没有找到图片（支持 JPG / PNG / WebP / GIF / BMP）")
             }
+            ComicIndexStore.save(sourceDir.absolutePath, scanned.pages)
             val bookId = repository.insertComic(
                 Comic(
                     id = 0,
@@ -60,25 +61,23 @@ class ComicImporter(
         }
     }
 
-    /** 导入 ZIP / CBZ 压缩包（ACTION_OPEN_DOCUMENT 返回的文档 URI）。 */
+    /** 导入压缩包（ACTION_OPEN_DOCUMENT 返回的文档 URI）：ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB。 */
     suspend fun importArchive(uri: Uri): ImportResult {
         val fileName = queryDocumentName(uri) ?: uri.lastPathSegment?.substringAfterLast('/') ?: "未命名漫画"
         val format = PathInference.archiveFormat(fileName)
-            ?: return ImportResult.Failure("仅支持 ZIP / CBZ 压缩包，RAR / 7Z 等格式将在后续版本支持")
+            ?: return ImportResult.Failure("仅支持 ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB 压缩包")
         val staging = fileStore.newStagingDir()
         val sourceDir = fileStore.sourceDir(staging)
         try {
             val archive = File(sourceDir, "archive.${format.name.lowercase()}")
             val input = resolver.openInputStream(uri) ?: return fail(staging, "无法打开所选文件")
             input.use { source -> archive.outputStream().use { target -> source.copyTo(target) } }
-            val scanned = try {
-                ComicScanner.scanArchive(archive, format, fileName)
-            } catch (_: ZipException) {
-                return fail(staging, "无法读取压缩包，文件可能已损坏或不是 ZIP 格式")
-            }
+            val scanned = scanArchive(archive, format, fileName)
+                ?: return fail(staging, zipErrorMessage(format))
             if (scanned.pages.isEmpty()) {
                 return fail(staging, "压缩包中没有找到图片（支持 JPG / PNG / WebP / GIF / BMP）")
             }
+            ComicIndexStore.save(archive.absolutePath, scanned.pages)
             val bookId = repository.insertComic(
                 Comic(
                     id = 0,
@@ -96,9 +95,33 @@ class ComicImporter(
         } catch (e: CancellationException) {
             runCatching { staging.deleteRecursively() }
             throw e
+        } catch (e: ArchiveReadException) {
+            return fail(staging, e.message ?: "无法读取压缩包")
         } catch (e: Exception) {
             return fail(staging, "导入失败：${e.message ?: "未知错误"}")
         }
+    }
+
+    /** 按格式分发扫描；ZIP 系归档损坏时返回 null，其余错误以 ArchiveReadException 抛出。 */
+    private fun scanArchive(file: File, format: ComicFormat, fileName: String): ScannedComic? = try {
+        when (format) {
+            ComicFormat.ZIP, ComicFormat.CBZ -> ComicScanner.scanArchive(file, format, fileName)
+            ComicFormat.RAR, ComicFormat.CBR -> ComicScanner.scanRar(file, format, fileName)
+            ComicFormat.SEVEN_Z, ComicFormat.CB7 -> ComicScanner.scanSevenZ(file, format, fileName)
+            ComicFormat.EPUB -> ComicScanner.scanEpub(file, fileName)
+            ComicFormat.DIRECTORY -> null
+        }
+    } catch (e: ArchiveReadException) {
+        throw e
+    } catch (_: ZipException) {
+        null
+    } catch (e: IOException) {
+        throw ArchiveReadException("无法读取压缩包，文件可能已损坏（${e.message ?: "读取失败"}）", e)
+    }
+
+    private fun zipErrorMessage(format: ComicFormat): String = when (format) {
+        ComicFormat.EPUB -> "无法读取 EPUB，文件可能已损坏或不是有效的 EPUB"
+        else -> "无法读取压缩包，文件可能已损坏或不是有效的 ZIP 格式"
     }
 
     private fun fail(staging: File, message: String): ImportResult.Failure {

@@ -35,15 +35,28 @@ class PathInferenceTest {
         assertEquals(ComicFormat.ZIP, PathInference.archiveFormat("a.zip"))
         assertEquals(ComicFormat.CBZ, PathInference.archiveFormat("a.CBZ"))
         assertEquals(ComicFormat.ZIP, PathInference.archiveFormat("/books/a.Zip"))
+        assertEquals(ComicFormat.RAR, PathInference.archiveFormat("a.rar"))
+        assertEquals(ComicFormat.CBR, PathInference.archiveFormat("a.CBR"))
+        assertEquals(ComicFormat.SEVEN_Z, PathInference.archiveFormat("a.7z"))
+        assertEquals(ComicFormat.CB7, PathInference.archiveFormat("a.Cb7"))
+        assertEquals(ComicFormat.EPUB, PathInference.archiveFormat("a.epub"))
     }
 
     @Test
     fun `unsupported archives return null`() {
-        assertNull(PathInference.archiveFormat("a.rar"))
-        assertNull(PathInference.archiveFormat("a.7z"))
-        assertNull(PathInference.archiveFormat("a.epub"))
+        assertNull(PathInference.archiveFormat("a.pdf"))
+        assertNull(PathInference.archiveFormat("a.mobi"))
+        assertNull(PathInference.archiveFormat("a.azw3"))
         assertNull(PathInference.archiveFormat("noext"))
         assertNull(PathInference.archiveFormat(".zip"))
         assertNull(PathInference.archiveFormat("a."))
+    }
+
+    @Test
+    fun `new archive extensions are stripped from title`() {
+        assertEquals("My Comic", PathInference.inferTitle("My Comic.rar"))
+        assertEquals("My Comic", PathInference.inferTitle("My Comic.7Z"))
+        assertEquals("My Comic", PathInference.inferTitle("My Comic.epub"))
+        assertEquals("vol.1", PathInference.inferTitle("vol.1"))
     }
 }

@@ -35,6 +35,7 @@ dependencies {
     implementation(libs.bundles.room)
     implementation(libs.datastore.preferences)
     implementation(libs.coroutines.android)
+    implementation(libs.bundles.archive)
     implementation(libs.zenkit.common)
     ksp(libs.room.compiler)
 

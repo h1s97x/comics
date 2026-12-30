@@ -20,13 +20,18 @@ object PathInference {
         return stem.trim().ifEmpty { UNTITLED }
     }
 
-    /** ZIP / CBZ 归档按扩展名识别；RAR / 7Z / 其它返回 null。 */
+    /** 按扩展名识别可导入的归档格式（大小写不敏感）；其它扩展名返回 null。 */
     fun archiveFormat(fileName: String): ComicFormat? {
         val dot = fileName.lastIndexOf('.')
         if (dot <= 0 || dot == fileName.length - 1) return null
         return when (fileName.substring(dot + 1).lowercase()) {
             "zip" -> ComicFormat.ZIP
             "cbz" -> ComicFormat.CBZ
+            "rar" -> ComicFormat.RAR
+            "cbr" -> ComicFormat.CBR
+            "7z" -> ComicFormat.SEVEN_Z
+            "cb7" -> ComicFormat.CB7
+            "epub" -> ComicFormat.EPUB
             else -> null
         }
     }

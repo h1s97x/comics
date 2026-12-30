@@ -1,10 +1,18 @@
 package com.zenkit.comics.domain
 
-/** 书籍格式。M0 支持文件夹与 ZIP / CBZ；RAR / 7Z / EPUB 留待后续。 */
-enum class ComicFormat(val label: String) {
-    DIRECTORY("文件夹"),
-    ZIP("ZIP"),
-    CBZ("CBZ"),
+/**
+ * 书籍格式。archive 类格式（ZIP / RAR / 7Z / EPUB）导入时统一为应用私有目录中的单个归档文件；
+ * randomAccess 表示能否低成本随机读取单页（false 时打开漫画不预读全部页尺寸，改为按需解码时记录）。
+ */
+enum class ComicFormat(val label: String, val randomAccess: Boolean) {
+    DIRECTORY("文件夹", true),
+    ZIP("ZIP", true),
+    CBZ("CBZ", true),
+    RAR("RAR", false),
+    CBR("CBR", false),
+    SEVEN_Z("7Z", false),
+    CB7("CB7", false),
+    EPUB("EPUB", true),
 }
 
 /** 书架排序方式。 */

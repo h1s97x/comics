@@ -73,6 +73,13 @@ fun ComicsApp(viewModel: ComicsViewModel) {
                             "application/x-cbz",
                             "application/vnd.comicbook+zip",
                             "application/x-zip-compressed",
+                            "application/vnd.rar",
+                            "application/x-rar-compressed",
+                            "application/x-cbr",
+                            "application/vnd.comicbook-rar",
+                            "application/x-7z-compressed",
+                            "application/x-cb7",
+                            "application/epub+zip",
                             "application/octet-stream",
                         ),
                     )
