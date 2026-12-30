@@ -39,6 +39,9 @@ import com.zenkit.comics.ui.theme.LocalComicsPalette
 const val COVER_REQ_WIDTH = 360
 const val COVER_REQ_HEIGHT = 480
 
+/** 双击缩放的目标倍数。 */
+private const val ZOOM_SCALE = 2f
+
 /** 书架封面：按 360×480 降采样解码并走内存缓存，避免大图在列表中 OOM。 */
 @Composable
 fun ComicCoverImage(
@@ -73,7 +76,7 @@ fun ComicCoverImage(
 
 /**
  * 翻页模式单页：异步加载降采样位图，点击左 / 中 / 右区域触发翻页或呼出工具栏，
- * 双击在 1x 与 2x 间切换缩放（放大时单指拖动平移）。
+ * 双击在 1x 与 2x 间切换缩放（放大时以点击位置为锚点，单指拖动平移且不会拖出画面）。
  */
 @Composable
 fun ZoomablePage(
@@ -94,6 +97,7 @@ fun ZoomablePage(
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
     var offset by remember(pageIndex) { mutableStateOf(Offset.Zero) }
     var viewWidth by remember { mutableStateOf(1) }
+    var viewHeight by remember { mutableStateOf(1) }
     val zoomed = scale > 1.01f
     val zoomedState = rememberUpdatedState(zoomed)
     LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
@@ -103,16 +107,24 @@ fun ZoomablePage(
             .fillMaxSize()
             .background(background)
             .clipToBounds()
-            .onSizeChanged { viewWidth = it.width.coerceAtLeast(1) }
+            .onSizeChanged {
+                viewWidth = it.width.coerceAtLeast(1)
+                viewHeight = it.height.coerceAtLeast(1)
+            }
             .pointerInput(pageIndex) {
                 detectTapGestures(
-                    onDoubleTap = {
+                    onDoubleTap = { position ->
                         if (scale > 1f) {
                             scale = 1f
                             offset = Offset.Zero
                         } else {
-                            scale = 2f
-                            offset = Offset.Zero
+                            scale = ZOOM_SCALE
+                            val maxX = viewWidth * (ZOOM_SCALE - 1f) / 2f
+                            val maxY = viewHeight * (ZOOM_SCALE - 1f) / 2f
+                            offset = Offset(
+                                (-(ZOOM_SCALE - 1f) * (position.x - viewWidth / 2f)).coerceIn(-maxX, maxX),
+                                (-(ZOOM_SCALE - 1f) * (position.y - viewHeight / 2f)).coerceIn(-maxY, maxY),
+                            )
                         }
                     },
                     onTap = { position ->
@@ -130,7 +142,12 @@ fun ZoomablePage(
             .pointerInput(pageIndex, zoomed) {
                 if (zoomed) {
                     detectDragGestures { change, dragAmount ->
-                        offset += dragAmount
+                        val maxX = viewWidth * (scale - 1f) / 2f
+                        val maxY = viewHeight * (scale - 1f) / 2f
+                        offset = Offset(
+                            (offset.x + dragAmount.x).coerceIn(-maxX, maxX),
+                            (offset.y + dragAmount.y).coerceIn(-maxY, maxY),
+                        )
                         change.consume()
                     }
                 }
@@ -162,7 +179,7 @@ fun ZoomablePage(
     }
 }
 
-/** 纵向卷轴（Webtoon）单页：按页面宽高比占位，解码宽度对齐屏幕宽度，支持双击缩放。 */
+/** 纵向卷轴（Webtoon）单页：按页面宽高比占位，解码宽度对齐屏幕宽度，支持双击缩放（以点击位置为锚点）。 */
 @Composable
 fun WebtoonPage(
     viewModel: ComicsViewModel,
@@ -179,6 +196,8 @@ fun WebtoonPage(
     }
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
     var offset by remember(pageIndex) { mutableStateOf(Offset.Zero) }
+    var viewWidth by remember { mutableStateOf(1) }
+    var viewHeight by remember { mutableStateOf(1) }
     val zoomed = scale > 1.01f
     val zoomedState = rememberUpdatedState(zoomed)
     LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
@@ -189,15 +208,24 @@ fun WebtoonPage(
             .aspectRatio(aspectRatio.coerceIn(0.05f, 6f))
             .background(background)
             .clipToBounds()
+            .onSizeChanged {
+                viewWidth = it.width.coerceAtLeast(1)
+                viewHeight = it.height.coerceAtLeast(1)
+            }
             .pointerInput(pageIndex) {
                 detectTapGestures(
-                    onDoubleTap = {
+                    onDoubleTap = { position ->
                         if (scale > 1f) {
                             scale = 1f
                             offset = Offset.Zero
                         } else {
-                            scale = 2f
-                            offset = Offset.Zero
+                            scale = ZOOM_SCALE
+                            val maxX = viewWidth * (ZOOM_SCALE - 1f) / 2f
+                            val minY = -(ZOOM_SCALE - 1f) * viewHeight
+                            offset = Offset(
+                                (-(ZOOM_SCALE - 1f) * (position.x - viewWidth / 2f)).coerceIn(-maxX, maxX),
+                                (-(ZOOM_SCALE - 1f) * position.y).coerceIn(minY, 0f),
+                            )
                         }
                     },
                     onTap = { if (!zoomedState.value) onTapCenter() },
@@ -206,7 +234,12 @@ fun WebtoonPage(
             .pointerInput(pageIndex, zoomed) {
                 if (zoomed) {
                     detectDragGestures { change, dragAmount ->
-                        offset += dragAmount
+                        val maxX = viewWidth * (scale - 1f) / 2f
+                        val minY = -(scale - 1f) * viewHeight
+                        offset = Offset(
+                            (offset.x + dragAmount.x).coerceIn(-maxX, maxX),
+                            (offset.y + dragAmount.y).coerceIn(minY, 0f),
+                        )
                         change.consume()
                     }
                 }

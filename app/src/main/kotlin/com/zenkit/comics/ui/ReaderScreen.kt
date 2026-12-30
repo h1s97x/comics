@@ -31,6 +31,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -69,6 +71,7 @@ import com.zenkit.comics.ui.components.ZoomablePage
 import com.zenkit.comics.ui.theme.ComicsShapes
 import com.zenkit.comics.ui.theme.LocalComicsPalette
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun ReaderScreen(
@@ -83,6 +86,12 @@ fun ReaderScreen(
     var jumpPage by remember { mutableStateOf<Int?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    // 当前阅读器注册的翻页回调（音量键翻页用），页面切换模式或退出时清空。
+    val turner = remember { mutableStateOf<((Int) -> Unit)?>(null) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.turnRequests.collect { delta -> turner.value?.invoke(delta) }
+    }
 
     val view = LocalView.current
     DisposableEffect(view, settings.keepScreenOn, state.book) {
@@ -122,6 +131,7 @@ fun ReaderScreen(
                         zoomed = zoomed,
                         onZoomChanged = { zoomed = it },
                         onToggleChrome = toggleChrome,
+                        onTurnerReady = { turner.value = it },
                         modifier = Modifier.fillMaxSize(),
                     )
 
@@ -134,7 +144,18 @@ fun ReaderScreen(
                         zoomed = zoomed,
                         onZoomChanged = { zoomed = it },
                         onToggleChrome = toggleChrome,
+                        onTurnerReady = { turner.value = it },
                         modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // 亮度压暗层：不修改系统亮度，仅叠加半透明黑色遮罩（位于页面之上、工具栏之下）。
+                val dim = (1f - settings.brightness) * 0.75f
+                if (dim > 0.005f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = dim)),
                     )
                 }
 
@@ -151,6 +172,10 @@ fun ReaderScreen(
                         state = state,
                         settings = settings,
                         onOpenBookmarks = { showBookmarks = true },
+                        onJump = { page ->
+                            jumpPage = page
+                            zoomed = false
+                        },
                         modifier = Modifier.align(Alignment.BottomCenter),
                     )
                 }
@@ -189,6 +214,7 @@ private fun PagedReader(
     zoomed: Boolean,
     onZoomChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
+    onTurnerReady: (((Int) -> Unit)?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val spreads = state.spreads
@@ -206,13 +232,27 @@ private fun PagedReader(
         }
         val pagerState = rememberPagerState(initialPage = initialSpread, pageCount = { spreads.size })
 
+        DisposableEffect(pagerState, spreads, onTurnerReady) {
+            onTurnerReady { delta ->
+                val target = (pagerState.currentPage + delta).coerceIn(0, spreads.lastIndex)
+                if (target != pagerState.currentPage) {
+                    scope.launch { pagerState.animateScrollToPage(target) }
+                }
+            }
+            onDispose { onTurnerReady(null) }
+        }
+
         LaunchedEffect(pagerState, spreads, settings.direction) {
             snapshotFlow { pagerState.currentPage }.collect { index ->
                 val spread = spreads.getOrNull(index) ?: return@collect
                 viewModel.onPageChanged(spread.pages.min())
                 val order = SpreadLayout.displayOrder(spread, settings.direction)
                 val reqW = if (order.size <= 1) screenWidthPx else screenWidthPx / 2
-                val neighbors = listOfNotNull(spreads.getOrNull(index + 1), spreads.getOrNull(index - 1))
+                val neighbors = listOfNotNull(
+                    spreads.getOrNull(index + 1),
+                    spreads.getOrNull(index + 2),
+                    spreads.getOrNull(index - 1),
+                )
                 viewModel.preloadPages(
                     neighbors.flatMap { SpreadLayout.displayOrder(it, settings.direction) },
                     reqW,
@@ -284,6 +324,7 @@ private fun ScrollReader(
     zoomed: Boolean,
     onZoomChanged: (Boolean) -> Unit,
     onToggleChrome: () -> Unit,
+    onTurnerReady: (((Int) -> Unit)?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val pages = state.pages
@@ -292,15 +333,27 @@ private fun ScrollReader(
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
     val screenWidthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }.coerceAtLeast(1)
+    val scope = rememberCoroutineScope()
     val listState = rememberLazyListState(
         initialFirstVisibleItemIndex = state.currentPage.coerceIn(0, pages.lastIndex),
     )
+
+    DisposableEffect(listState, pages, onTurnerReady) {
+        onTurnerReady { delta ->
+            val from = listState.firstVisibleItemIndex.coerceIn(0, pages.lastIndex)
+            val target = (from + delta).coerceIn(0, pages.lastIndex)
+            if (target != from) {
+                scope.launch { listState.animateScrollToItem(target) }
+            }
+        }
+        onDispose { onTurnerReady(null) }
+    }
 
     LaunchedEffect(listState, pages) {
         snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
             val page = index.coerceIn(0, pages.lastIndex)
             viewModel.onPageChanged(page)
-            val preload = listOf(page + 1, page + 2, page - 1).filter { it in pages.indices && it != page }
+            val preload = listOf(page + 1, page + 2, page + 3, page - 1).filter { it in pages.indices && it != page }
             viewModel.preloadPages(preload, screenWidthPx, 0)
         }
     }
@@ -414,11 +467,13 @@ private fun ReaderBottomBar(
     state: ReaderUiState,
     settings: ReaderSettings,
     onOpenBookmarks: () -> Unit,
+    onJump: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalComicsPalette.current
     val pageCount = state.pages.size.coerceAtLeast(1)
     val progress = PageProgress.percent(state.currentPage, pageCount)
+    var scrubbing by remember { mutableStateOf<Float?>(null) }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -435,10 +490,34 @@ private fun ReaderBottomBar(
             color = palette.accent,
             trackColor = Color.White.copy(alpha = 0.18f),
         )
-        Spacer(modifier = Modifier.height(10.dp))
+        if (state.pages.size > 1) {
+            Slider(
+                value = scrubbing ?: state.currentPage.toFloat(),
+                onValueChange = { value -> scrubbing = value },
+                onValueChangeFinished = {
+                    val target = (scrubbing ?: state.currentPage.toFloat())
+                        .roundToInt()
+                        .coerceIn(0, state.pages.lastIndex)
+                    scrubbing = null
+                    if (target != state.currentPage) onJump(target)
+                },
+                valueRange = 0f..state.pages.lastIndex.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = palette.accent,
+                    activeTrackColor = palette.accent,
+                    inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 2.dp),
+            )
+        } else {
+            Spacer(modifier = Modifier.height(10.dp))
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
+            val previewPage = scrubbing?.roundToInt()?.coerceIn(0, state.pages.lastIndex)
             Text(
-                text = pageLabel(state, settings),
+                text = if (previewPage != null) "跳到第 ${previewPage + 1} / ${state.pages.size} 页" else pageLabel(state, settings),
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
@@ -571,6 +650,7 @@ private fun ReaderSettingsDialog(
     onDismiss: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
+    var brightnessDraft by remember { mutableStateOf(settings.brightness) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
@@ -601,6 +681,15 @@ private fun ReaderSettingsDialog(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                     )
+                    if (settings.readingMode == ReadingMode.DOUBLE) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SwitchRow(
+                            title = "封面单独显示",
+                            subtitle = "双页拼合时第一页单独占一屏，从第二页起两两配对",
+                            checked = settings.doublePageCover,
+                            onCheckedChange = { alone -> onUpdate { it.copy(doublePageCover = alone) } },
+                        )
+                    }
                 } else {
                     Spacer(modifier = Modifier.height(14.dp))
                     SwitchRow(
@@ -644,11 +733,39 @@ private fun ReaderSettingsDialog(
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
+                SectionLabel("亮度")
+                Slider(
+                    value = brightnessDraft,
+                    onValueChange = { value -> brightnessDraft = ReaderSettings.clampBrightness(value) },
+                    onValueChangeFinished = {
+                        val value = brightnessDraft
+                        onUpdate { it.copy(brightness = value) }
+                    },
+                    valueRange = ReaderSettings.MIN_BRIGHTNESS..1f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = palette.accent,
+                        activeTrackColor = palette.accent,
+                        inactiveTrackColor = palette.surfaceAlt,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "调低亮度会压暗画面，适合夜间阅读（不修改系统亮度）。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+                Spacer(modifier = Modifier.height(14.dp))
                 SwitchRow(
                     title = "屏幕常亮",
                     subtitle = "阅读时保持屏幕点亮",
                     checked = settings.keepScreenOn,
                     onCheckedChange = { keep -> onUpdate { it.copy(keepScreenOn = keep) } },
+                )
+                SwitchRow(
+                    title = "音量键翻页",
+                    subtitle = "音量下 = 下一页，音量上 = 上一页",
+                    checked = settings.volumeKeys,
+                    onCheckedChange = { keys -> onUpdate { it.copy(volumeKeys = keys) } },
                 )
             }
         },

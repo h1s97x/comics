@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,7 +94,11 @@ fun ShelfScreen(
                         color = palette.text,
                     )
                     Text(
-                        text = if (state.comics.isEmpty()) "本地漫画阅读器" else "书架 · ${state.comics.size} 本 · 全部本地存储",
+                        text = when {
+                            state.totalCount == 0 -> "本地漫画阅读器"
+                            state.query.isBlank() -> "书架 · ${state.totalCount} 本 · 全部本地存储"
+                            else -> "书架 · ${state.comics.size} / ${state.totalCount} 本"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                     )
@@ -143,6 +149,14 @@ fun ShelfScreen(
                 )
             }
 
+            if (state.totalCount > 0) {
+                SearchField(
+                    query = state.query,
+                    onQueryChange = { viewModel.setSearchQuery(it) },
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                )
+            }
+
             if (!state.loaded) {
                 Box(
                     modifier = Modifier
@@ -152,12 +166,14 @@ fun ShelfScreen(
                 ) {
                     CircularProgressIndicator(color = palette.accent)
                 }
-            } else if (state.comics.isEmpty()) {
+            } else if (state.totalCount == 0) {
                 EmptyShelf(
                     modifier = Modifier.weight(1f),
                     onImportFolder = onImportFolder,
                     onImportArchive = onImportArchive,
                 )
+            } else if (state.comics.isEmpty()) {
+                NoMatches(modifier = Modifier.weight(1f))
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -173,7 +189,7 @@ fun ShelfScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (continueReading != null) {
+                    if (continueReading != null && state.query.isBlank()) {
                         item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
                             ContinueReadingCard(
                                 viewModel = viewModel,
@@ -198,7 +214,7 @@ fun ShelfScreen(
                             )
                             ImportPill(
                                 icon = ComicsIconKind.Archive,
-                                label = "导入 ZIP / CBZ",
+                                label = "导入压缩包",
                                 modifier = Modifier.weight(1f),
                                 onClick = onImportArchive,
                             )
@@ -278,6 +294,89 @@ private fun CircleActionButton(
         contentAlignment = Alignment.Center,
     ) {
         ComicsIcon(kind = icon, contentDescription = label, tint = palette.text, size = 20.dp)
+    }
+}
+
+@Composable
+private fun SearchField(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalComicsPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(ComicsShapes.Control)
+            .background(palette.surface)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ComicsIcon(
+            kind = ComicsIconKind.Search,
+            contentDescription = null,
+            tint = palette.muted,
+            size = 18.dp,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "搜索标题或作者",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.muted,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.text),
+                cursorBrush = SolidColor(palette.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (query.isNotEmpty()) {
+            Spacer(modifier = Modifier.width(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .clickable { onQueryChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                ComicsIcon(
+                    kind = ComicsIconKind.Close,
+                    contentDescription = "清除搜索",
+                    tint = palette.muted,
+                    size = 14.dp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoMatches(modifier: Modifier = Modifier) {
+    val palette = LocalComicsPalette.current
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "没有找到匹配的漫画",
+            style = MaterialTheme.typography.titleMedium,
+            color = palette.text,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "换个关键词试试，或清空搜索框显示全部。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = palette.muted,
+        )
     }
 }
 
@@ -556,7 +655,7 @@ private fun EmptyShelf(
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "从系统文件选择器导入一本漫画文件夹，或选择 ZIP / CBZ 压缩包。文件会复制到应用私有目录，离线即可阅读。",
+            text = "从系统文件选择器导入一本漫画文件夹，或选择 ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB 压缩包。文件会复制到应用私有目录，离线即可阅读。",
             style = MaterialTheme.typography.bodyMedium,
             color = palette.muted,
         )
@@ -570,13 +669,13 @@ private fun EmptyShelf(
         Spacer(modifier = Modifier.height(10.dp))
         ImportPill(
             icon = ComicsIconKind.Archive,
-            label = "导入 ZIP / CBZ 压缩包",
+            label = "导入压缩包",
             modifier = Modifier.fillMaxWidth(),
             onClick = onImportArchive,
         )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "暂不支持 RAR / 7Z / EPUB，计划在后续版本补齐",
+            text = "EPUB 仅支持图片型；带密码的压缩包暂不支持",
             style = MaterialTheme.typography.bodySmall,
             color = palette.muted,
         )

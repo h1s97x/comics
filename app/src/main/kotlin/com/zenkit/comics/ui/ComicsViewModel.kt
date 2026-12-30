@@ -2,6 +2,7 @@ package com.zenkit.comics.ui
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.view.KeyEvent
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -19,7 +20,6 @@ import com.zenkit.comics.domain.Bookmark
 import com.zenkit.comics.domain.Comic
 import com.zenkit.comics.domain.PageSize
 import com.zenkit.comics.domain.ReaderSettings
-import com.zenkit.comics.domain.ReadingMode
 import com.zenkit.comics.domain.ShelfComic
 import com.zenkit.comics.domain.ShelfSort
 import com.zenkit.comics.domain.ShelfSorter
@@ -30,8 +30,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -44,6 +47,8 @@ data class ShelfUiState(
     val loaded: Boolean = false,
     val importing: Boolean = false,
     val message: String? = null,
+    val query: String = "",
+    val totalCount: Int = 0,
 )
 
 data class ReaderUiState(
@@ -62,7 +67,13 @@ private data class LoadedReader(
     val comic: Comic,
     val source: ComicPageSource,
     val pageSizes: List<PageSize?>,
-    val readingMode: ReadingMode,
+    val readerSettings: ReaderSettings,
+)
+
+private data class ShelfQuery(
+    val comics: List<ShelfComic>,
+    val settings: AppSettings,
+    val query: String,
 )
 
 class ComicsViewModel(
@@ -78,11 +89,17 @@ class ComicsViewModel(
     private val _shelf = MutableStateFlow(ShelfUiState())
     val shelf: StateFlow<ShelfUiState> = _shelf.asStateFlow()
 
+    private val searchQuery = MutableStateFlow("")
+
     private val _openBookId = MutableStateFlow<Long?>(null)
     val openBookId: StateFlow<Long?> = _openBookId.asStateFlow()
 
     private val _reader = MutableStateFlow(ReaderUiState())
     val reader: StateFlow<ReaderUiState> = _reader.asStateFlow()
+
+    /** 音量键翻页请求：+1 下一页，-1 上一页。 */
+    private val _turnRequests = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    val turnRequests: SharedFlow<Int> = _turnRequests.asSharedFlow()
 
     private var source: ComicPageSource? = null
     private var sourceBookId: Long = -1L
@@ -99,10 +116,19 @@ class ComicsViewModel(
             }
         }
         viewModelScope.launch {
-            combine(repository.observeShelf(), settingsStore.settings) { comics, snapshot ->
-                ShelfSorter.sort(comics, snapshot.shelfSort) to snapshot
-            }.collect { (comics) ->
-                _shelf.update { it.copy(comics = comics, loaded = true) }
+            combine(repository.observeShelf(), settingsStore.settings, searchQuery) { comics, snapshot, query ->
+                ShelfQuery(comics, snapshot, query)
+            }.collect { shelfQuery ->
+                val sorted = ShelfSorter.sort(shelfQuery.comics, shelfQuery.settings.shelfSort)
+                val filtered = ShelfSorter.search(sorted, shelfQuery.query)
+                _shelf.update {
+                    it.copy(
+                        comics = filtered,
+                        loaded = true,
+                        query = shelfQuery.query,
+                        totalCount = sorted.size,
+                    )
+                }
             }
         }
         savedStateHandle.get<Long>(KEY_OPEN_BOOK)?.let { bookId ->
@@ -118,8 +144,24 @@ class ComicsViewModel(
         viewModelScope.launch { settingsStore.setShelfSort(sort) }
     }
 
+    fun setSearchQuery(query: String) {
+        searchQuery.value = query
+    }
+
     fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
         viewModelScope.launch { settingsStore.updateReader(transform) }
+    }
+
+    /** 处理音量键翻页；返回 true 表示按键已被消费（不再调节音量）。 */
+    fun handleVolumeKey(keyCode: Int): Boolean {
+        if (!_settings.value.reader.volumeKeys) return false
+        if (_openBookId.value == null || _reader.value.book == null) return false
+        val delta = when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return false
+        }
+        return _turnRequests.tryEmit(delta)
     }
 
     fun consumeMessage() {
@@ -174,7 +216,7 @@ class ComicsViewModel(
                     if (pages.isEmpty()) error("没有可显示的页面")
                     val sizes = loadPageSizes(comic, src, pages.size)
                     val snapshot = settingsStore.settings.first()
-                    LoadedReader(comic, src, sizes, snapshot.reader.readingMode)
+                    LoadedReader(comic, src, sizes, snapshot.reader)
                 }
             }
             result.fold(
@@ -188,7 +230,13 @@ class ComicsViewModel(
                     val pages = loaded.source.pages
                     val progress = runCatching { repository.getProgress(bookId) }.getOrNull()
                     val startPage = (progress?.pageIndex ?: 0).coerceIn(0, pages.lastIndex)
-                    val spreads = SpreadLayout.build(pages.size, loaded.pageSizes, loaded.readingMode)
+                    val readerSettings = loaded.readerSettings
+                    val spreads = SpreadLayout.build(
+                        pages.size,
+                        loaded.pageSizes,
+                        readerSettings.readingMode,
+                        coverAlone = readerSettings.doublePageCover,
+                    )
                     _reader.value = ReaderUiState(
                         bookId = bookId,
                         book = loaded.comic,
@@ -375,7 +423,12 @@ class ComicsViewModel(
     private fun recomputeSpreads(readerSettings: ReaderSettings) {
         val state = _reader.value
         if (state.loading || state.book == null) return
-        val spreads = SpreadLayout.build(state.pages.size, state.pageSizes, readerSettings.readingMode)
+        val spreads = SpreadLayout.build(
+            state.pages.size,
+            state.pageSizes,
+            readerSettings.readingMode,
+            coverAlone = readerSettings.doublePageCover,
+        )
         if (spreads != state.spreads) {
             _reader.update { it.copy(spreads = spreads) }
         }

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenkit.comics.domain.AppSettings
@@ -49,6 +50,9 @@ class SettingsStore(
             prefs[KEY_WEBTOON_GAP] = next.webtoonGap
             prefs[KEY_BACKGROUND] = next.background.name
             prefs[KEY_KEEP_SCREEN_ON] = next.keepScreenOn
+            prefs[KEY_DOUBLE_PAGE_COVER] = next.doublePageCover
+            prefs[KEY_BRIGHTNESS] = ReaderSettings.clampBrightness(next.brightness)
+            prefs[KEY_VOLUME_KEYS] = next.volumeKeys
         }
     }
 
@@ -61,6 +65,9 @@ class SettingsStore(
             webtoonGap = prefs[KEY_WEBTOON_GAP] ?: true,
             background = enumOrDefault(prefs[KEY_BACKGROUND], ReaderBackground.BLACK),
             keepScreenOn = prefs[KEY_KEEP_SCREEN_ON] ?: true,
+            doublePageCover = prefs[KEY_DOUBLE_PAGE_COVER] ?: false,
+            brightness = ReaderSettings.clampBrightness(prefs[KEY_BRIGHTNESS] ?: 1f),
+            volumeKeys = prefs[KEY_VOLUME_KEYS] ?: false,
         ),
     )
 
@@ -75,5 +82,8 @@ class SettingsStore(
         val KEY_WEBTOON_GAP = booleanPreferencesKey("webtoon_gap")
         val KEY_BACKGROUND = stringPreferencesKey("background")
         val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val KEY_DOUBLE_PAGE_COVER = booleanPreferencesKey("double_page_cover")
+        val KEY_BRIGHTNESS = floatPreferencesKey("brightness")
+        val KEY_VOLUME_KEYS = booleanPreferencesKey("volume_keys")
     }
 }

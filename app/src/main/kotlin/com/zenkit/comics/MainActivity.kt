@@ -1,6 +1,7 @@
 package com.zenkit.comics
 
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -46,6 +47,14 @@ class MainActivity : ComponentActivity() {
                 ComicsApp(viewModel)
             }
         }
+    }
+
+    /** 音量键翻页：仅在阅读页且开启「音量键翻页」时拦截，其余场景交回系统调节音量。 */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && viewModel.handleVolumeKey(event.keyCode)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onStop() {
