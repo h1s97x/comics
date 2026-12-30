@@ -1,0 +1,19 @@
+# CNB 流水线配置：推送到 main 后，编译 debug APK、运行单元测试并做 ktlint 静态检查。
+# 共享库 zenkit-common 通过 JitPack 坐标 com.github.h1s97x:common:v0.1.0 解析（首次解析需要联网）。
+# 构建环境见 ci/android.Dockerfile。
+
+main:
+  push:
+    - name: build-and-test
+      docker:
+        build:
+          dockerfile: ./ci/android.Dockerfile
+      volumes:
+        - gradle:/root/.gradle:copy-on-write
+      stages:
+        - name: build and unit test
+          script: |
+            set -e
+            chmod +x ./gradlew
+            ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:ktlintCheck \
+              --no-daemon --console=plain
