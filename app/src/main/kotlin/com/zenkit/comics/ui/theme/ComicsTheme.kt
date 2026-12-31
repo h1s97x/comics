@@ -1,9 +1,12 @@
 package com.zenkit.comics.ui.theme
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -27,6 +30,9 @@ data class ComicsPalette(
     val accentSoft: Color,
     val onAccentSoft: Color,
     val danger: Color,
+    val success: Color,
+    val successSoft: Color,
+    val onSuccessSoft: Color,
     val hairline: Color,
     val scrim: Color,
     val snackbar: Color,
@@ -45,6 +51,9 @@ fun lightComicsPalette(): ComicsPalette = ComicsPalette(
     accentSoft = Color(0xFFFFF0E1),
     onAccentSoft = Color(0xFFB45200),
     danger = Color(0xFFE0453C),
+    success = Color(0xFF1F8A54),
+    successSoft = Color(0xFFE3F4EA),
+    onSuccessSoft = Color(0xFF166B41),
     hairline = Color(0x12000000),
     scrim = Color(0x59000000),
     snackbar = Color(0xFF2C2C30),
@@ -63,6 +72,9 @@ fun darkComicsPalette(): ComicsPalette = ComicsPalette(
     accentSoft = Color(0xFF3A2717),
     onAccentSoft = Color(0xFFFFB877),
     danger = Color(0xFFFF6B61),
+    success = Color(0xFF57C98A),
+    successSoft = Color(0xFF1C3527),
+    onSuccessSoft = Color(0xFF8FE0B0),
     hairline = Color(0x1FFFFFFF),
     scrim = Color(0x99000000),
     snackbar = Color(0xFFEDEDF0),
@@ -71,12 +83,33 @@ fun darkComicsPalette(): ComicsPalette = ComicsPalette(
 
 val LocalComicsPalette = staticCompositionLocalOf { lightComicsPalette() }
 
+/** 圆角规格：卡片、控件、封面各有固定档位，避免各页随手取数。 */
 object ComicsShapes {
     val Pill = RoundedCornerShape(50)
+    val Hero = RoundedCornerShape(28.dp)
     val Panel = RoundedCornerShape(22.dp)
     val Control = RoundedCornerShape(16.dp)
-    val Cover = RoundedCornerShape(10.dp)
+    val Cover = RoundedCornerShape(12.dp)
+    val Thumb = RoundedCornerShape(10.dp)
     val Chip = RoundedCornerShape(12.dp)
+}
+
+/** 间距规格（dp）：屏幕边距 20、卡片内边距 16、栅格间隔 14。 */
+object ComicsSpacing {
+    val xxs = 4.dp
+    val xs = 8.dp
+    val sm = 12.dp
+    val md = 16.dp
+    val lg = 20.dp
+    val xl = 28.dp
+}
+
+/** 动效规格（毫秒）：控制层显隐用 Medium，颜色与按压反馈用 Fast。 */
+object ComicsMotion {
+    const val FAST = 140
+    const val MEDIUM = 240
+    const val SLOW = 360
+    val Easing = FastOutSlowInEasing
 }
 
 private val ComicsTypography = Typography(
@@ -85,6 +118,17 @@ private val ComicsTypography = Typography(
         lineHeight = 36.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = (-0.5).sp,
+    ),
+    headlineMedium = TextStyle(
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.3).sp,
+    ),
+    headlineSmall = TextStyle(
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        fontWeight = FontWeight.SemiBold,
     ),
     titleLarge = TextStyle(
         fontSize = 22.sp,
@@ -133,6 +177,50 @@ private val ComicsTypography = Typography(
     ),
 )
 
+private fun lightScheme(p: ComicsPalette) = lightColorScheme(
+    primary = p.accent,
+    onPrimary = p.onAccent,
+    primaryContainer = p.accentSoft,
+    onPrimaryContainer = p.onAccentSoft,
+    secondary = p.accent,
+    onSecondary = p.onAccent,
+    secondaryContainer = p.accentSoft,
+    onSecondaryContainer = p.onAccentSoft,
+    background = p.background,
+    onBackground = p.text,
+    surface = p.surface,
+    onSurface = p.text,
+    surfaceVariant = p.surfaceAlt,
+    onSurfaceVariant = p.muted,
+    outline = p.muted,
+    outlineVariant = p.hairline,
+    error = p.danger,
+    onError = Color.White,
+    scrim = p.scrim,
+)
+
+private fun darkScheme(p: ComicsPalette) = darkColorScheme(
+    primary = p.accent,
+    onPrimary = p.onAccent,
+    primaryContainer = p.accentSoft,
+    onPrimaryContainer = p.onAccentSoft,
+    secondary = p.accent,
+    onSecondary = p.onAccent,
+    secondaryContainer = p.accentSoft,
+    onSecondaryContainer = p.onAccentSoft,
+    background = p.background,
+    onBackground = p.text,
+    surface = p.surface,
+    onSurface = p.text,
+    surfaceVariant = p.surfaceAlt,
+    onSurfaceVariant = p.muted,
+    outline = p.muted,
+    outlineVariant = p.hairline,
+    error = p.danger,
+    onError = Color.White,
+    scrim = p.scrim,
+)
+
 @Composable
 fun ComicsTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
@@ -140,8 +228,9 @@ fun ComicsTheme(
 ) {
     ZenKitTheme(darkTheme = darkTheme) {
         val palette = if (darkTheme) darkComicsPalette() else lightComicsPalette()
+        val scheme = if (darkTheme) darkScheme(palette) else lightScheme(palette)
         MaterialTheme(
-            colorScheme = MaterialTheme.colorScheme,
+            colorScheme = scheme,
             typography = ComicsTypography,
         ) {
             CompositionLocalProvider(

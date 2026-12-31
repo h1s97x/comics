@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +67,7 @@ fun ComicCoverImage(
     ) {
         value = viewModel.coverBitmap(comic, COVER_REQ_WIDTH, COVER_REQ_HEIGHT)
     }
-    Box(modifier.background(palette.surfaceAlt), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         val bmp = bitmap
         if (bmp != null) {
             Image(
@@ -78,10 +77,14 @@ fun ComicCoverImage(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            SkeletonBlock(
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+            )
             ComicsIcon(
                 kind = if (comic.isOnline) ComicsIconKind.Source else ComicsIconKind.Archive,
                 contentDescription = null,
-                tint = palette.muted.copy(alpha = 0.5f),
+                tint = palette.muted.copy(alpha = 0.6f),
                 size = 30.dp,
             )
         }
@@ -189,10 +192,9 @@ fun ZoomablePage(
         } else if (errorMessage != null) {
             PageErrorOverlay(message = errorMessage, onRetry = onRetry)
         } else {
-            CircularProgressIndicator(
-                color = Color.White.copy(alpha = 0.6f),
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(28.dp),
+            SkeletonBlock(
+                modifier = Modifier.size(width = 96.dp, height = 132.dp),
+                shape = RoundedCornerShape(10.dp),
             )
         }
     }
@@ -287,16 +289,10 @@ fun WebtoonPage(
         } else if (errorMessage != null) {
             PageErrorOverlay(message = errorMessage, onRetry = onRetry)
         } else {
-            Box(
+            SkeletonBlock(
                 modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.4f),
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
+                shape = RoundedCornerShape(0.dp),
+            )
         }
     }
 }
