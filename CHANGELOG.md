@@ -2,6 +2,22 @@
 
 本文件格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。版本号见 `gradle.properties`（`VERSION_NAME` / `VERSION_CODE`），开发过程按「一提交一功能单元」的原子提交推进（`type(scope): 中文简述`），下面按版本汇总面向使用者的变化。
 
+## [0.0.5] - 2027-01-01
+
+CI 与覆盖率铺设（对应 `TODO.md` 的 C4 路线）：不改业务功能、不新增运行时依赖。
+
+### 新增
+
+- 持续集成（`.cnb.yml`）：推送到 `main` 的 `build-and-test` 与向 `main` 提 PR 的 `pull-request-check` 都运行 `:app:testDebugUnitTest`、`:app:assembleDebug`、`:app:ktlintCheck`、`:app:koverXmlReportDebug`、`:app:koverVerifyDebug`；`sync-to-github` 仍只在 `main.push` 时执行，PR 作业不引用密钥。
+- 覆盖率门禁：`app/build.gradle.kts` 增加 Kover 验证规则 `minBound(19)`（debug 变体行覆盖率不低于 19%，按当前基线 23.12% 留约 4.1 个百分点余量）；Kover 插件沿用 `0.9.11`，未新增依赖。
+- 文档：`README.md` 新增「CI 与覆盖率」章节，新增 `docs/ENGINEERING.md` 记录 CI、测试、覆盖率分包基线与 ktlint 配置；同步 `TODO.md`。
+
+### 说明
+
+- 当前覆盖率基线（2027-01-01，`:app` debug 变体，21 个测试类 / 175 项 JVM 单测）：行 23.12%（1617 / 6995）、指令 20.57%、分支 32.20%、方法 28.31%、类 29.09%。
+- 版本 0.0.4 → 0.0.5（`VERSION_CODE` 4 → 5），应用功能与界面无变化。
+- CNB 流水线本身未在远端触发验证，本地只验证了同等 Gradle 命令与覆盖率门槛任务。
+
 ## [0.0.4] - 2027-01-01
 
 界面视觉改版（对应 `TODO.md` 的 C3 路线）：建立统一设计语言并重做主要页面，保留全部既有功能、数据与单测，未新增依赖。

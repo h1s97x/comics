@@ -43,9 +43,16 @@
 - [x] 零新增依赖，保留全部既有功能、数据与单测
 - [x] 文档：`docs/design.md`、README / CHANGELOG / TODO 同步与视觉验收步骤
 
+## 本轮范围（C4，CI 与覆盖率）
+
+- [x] `.cnb.yml`：`main.push` 与 `main.pull_request` 均运行单测、构建、ktlint、Kover XML 报告与覆盖率门禁；`sync-to-github` 只在 `main.push` 执行，PR 不引用密钥
+- [x] Kover 门槛：测出当前行覆盖率 23.12%（1617 / 6995），设 `minBound(19)`（留约 4.1 个百分点余量）
+- [x] 文档：README 新增「CI 与覆盖率」章节，新增 `docs/ENGINEERING.md`，同步 CHANGELOG / TODO
+- [x] 不改业务功能、不新增运行时依赖
+
 ## 真机 / 模拟器待验收
 
-本轮只跑了 JVM 单测、构建与 ktlint，**没有启动模拟器，也没有上真机**。以下界面行为全部未验证，需要按清单实测（0.0.4 的视觉验收步骤见 `docs/design.md` 第 5 节）：
+本轮只跑了 JVM 单测、构建与 ktlint，**没有启动模拟器，也没有上真机**。以下界面行为全部未验证，需要按清单实测（0.0.4 的视觉验收步骤见 `docs/design.md` 第 5 节，0.0.5 只补 CI 与覆盖率、不改界面）：
 
 - [ ] 导入文件夹：系统文件选择器选中一个含子目录的漫画目录 → 书架出现条目，页数与顺序正确，封面正常
 - [ ] 导入压缩包：`.zip` / `.cbz` / `.rar` / `.cbr` / `.7z` / `.cb7` / `.epub` 都能成功；加密、损坏或不支持的压缩方式给出明确的中文提示
@@ -128,5 +135,7 @@
 - [x] `:app:testDebugUnitTest` 通过（纯逻辑单测 175 项、21 个测试类，0 失败）
 - [x] `:app:assembleDebug` 构建成功（debug APK 约 13.5 MB）
 - [x] `:app:ktlintCheck` 通过
+- [x] `:app:koverXmlReportDebug` / `:app:koverVerifyDebug` 通过（行覆盖率 23.12%，门槛 19%，详见 `docs/ENGINEERING.md`）
+- [ ] CNB 流水线远端实跑验证（`main.push` 的 `build-and-test` / `sync-to-github` 与 PR 的 `pull-request-check`）
 - [ ] Compose UI 仪器测试（当前没有自动化 UI 测试，界面验证依赖手工操作）
 - [ ] 真机 / 模拟器实测（见上方待验收清单）
