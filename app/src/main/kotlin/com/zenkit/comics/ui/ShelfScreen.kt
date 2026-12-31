@@ -2,11 +2,13 @@ package com.zenkit.comics.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.AppSettings
@@ -52,10 +55,17 @@ import com.zenkit.comics.domain.ShelfComic
 import com.zenkit.comics.domain.ShelfSort
 import com.zenkit.comics.domain.ShelfSorter
 import com.zenkit.comics.domain.ThemeMode
+import com.zenkit.comics.ui.components.CircleIconButton
 import com.zenkit.comics.ui.components.ComicCoverImage
 import com.zenkit.comics.ui.components.ComicsIcon
 import com.zenkit.comics.ui.components.ComicsIconKind
+import com.zenkit.comics.ui.components.IconBadge
+import com.zenkit.comics.ui.components.OptionRow
+import com.zenkit.comics.ui.components.PillActionButton
+import com.zenkit.comics.ui.components.SkeletonBlock
+import com.zenkit.comics.ui.components.StatusPill
 import com.zenkit.comics.ui.theme.ComicsShapes
+import com.zenkit.comics.ui.theme.ComicsSpacing
 import com.zenkit.comics.ui.theme.LocalComicsPalette
 
 @Composable
@@ -85,10 +95,15 @@ fun ShelfScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 20.dp, end = 14.dp, top = 12.dp, bottom = 6.dp),
+                    .padding(start = ComicsSpacing.lg, end = ComicsSpacing.md, top = 14.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "我的书架",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.accent,
+                    )
                     Text(
                         text = "漫画",
                         style = MaterialTheme.typography.headlineLarge,
@@ -106,14 +121,14 @@ fun ShelfScreen(
                         color = palette.muted,
                     )
                 }
-                CircleActionButton(
+                CircleIconButton(
                     icon = ComicsIconKind.Source,
                     label = "在线图源",
                     onClick = onOpenSources,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(ComicsSpacing.xs))
                 Box {
-                    CircleActionButton(
+                    CircleIconButton(
                         icon = ComicsIconKind.Sort,
                         label = "排序",
                         onClick = { sortMenu = true },
@@ -150,8 +165,8 @@ fun ShelfScreen(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                CircleActionButton(
+                Spacer(modifier = Modifier.width(ComicsSpacing.xs))
+                CircleIconButton(
                     icon = ComicsIconKind.Settings,
                     label = "外观",
                     onClick = { themeDialog = true },
@@ -162,19 +177,12 @@ fun ShelfScreen(
                 SearchField(
                     query = state.query,
                     onQueryChange = { viewModel.setSearchQuery(it) },
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = ComicsSpacing.lg, vertical = 6.dp),
                 )
             }
 
             if (!state.loaded) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = palette.accent)
-                }
+                ShelfSkeleton(modifier = Modifier.weight(1f))
             } else if (state.totalCount == 0) {
                 EmptyShelf(
                     modifier = Modifier.weight(1f),
@@ -190,14 +198,14 @@ fun ShelfScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
+                    contentPadding = PaddingValues(
+                        start = ComicsSpacing.lg,
+                        end = ComicsSpacing.lg,
                         top = 4.dp,
-                        bottom = 24.dp,
+                        bottom = 28.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
                     if (continueReading != null && state.query.isBlank()) {
                         item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
@@ -210,9 +218,7 @@ fun ShelfScreen(
                     }
                     item(key = "import-bar", span = { GridItemSpan(maxLineSpan) }) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 2.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -227,6 +233,26 @@ fun ShelfScreen(
                                 label = "导入压缩包",
                                 modifier = Modifier.weight(1f),
                                 onClick = onImportArchive,
+                            )
+                        }
+                    }
+                    item(key = "section", span = { GridItemSpan(maxLineSpan) }) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = if (state.query.isBlank()) "全部漫画" else "搜索结果",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = palette.text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "${state.comics.size} 本",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted,
                             )
                         }
                     }
@@ -250,9 +276,9 @@ fun ShelfScreen(
             ) {
                 Column(
                     modifier = Modifier
-                        .clip(ComicsShapes.Panel)
+                        .clip(ComicsShapes.Hero)
                         .background(palette.surface)
-                        .padding(horizontal = 28.dp, vertical = 22.dp),
+                        .padding(horizontal = 32.dp, vertical = 24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CircularProgressIndicator(
@@ -260,12 +286,13 @@ fun ShelfScreen(
                         strokeWidth = 3.dp,
                         modifier = Modifier.size(34.dp),
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
                     Text(
                         text = "正在导入…",
                         style = MaterialTheme.typography.titleSmall,
                         color = palette.text,
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = "大目录与压缩包需要复制并扫描页面",
                         style = MaterialTheme.typography.bodySmall,
@@ -289,21 +316,42 @@ fun ShelfScreen(
 }
 
 @Composable
-private fun CircleActionButton(
-    icon: ComicsIconKind,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalComicsPalette.current
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(palette.surface)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+private fun ShelfSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = ComicsSpacing.lg, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ComicsIcon(kind = icon, contentDescription = label, tint = palette.text, size = 20.dp)
+        SkeletonBlock(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp),
+            shape = ComicsShapes.Panel,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SkeletonBlock(modifier = Modifier.weight(1f).height(44.dp))
+            SkeletonBlock(modifier = Modifier.weight(1f).height(44.dp))
+        }
+        repeat(2) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(2) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        SkeletonBlock(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.72f),
+                            shape = ComicsShapes.Cover,
+                        )
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.8f).height(14.dp))
+                        SkeletonBlock(modifier = Modifier.fillMaxWidth(0.5f).height(11.dp))
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -319,7 +367,8 @@ private fun SearchField(
             .fillMaxWidth()
             .clip(ComicsShapes.Control)
             .background(palette.surface)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .border(1.dp, palette.hairline, ComicsShapes.Control)
+            .padding(horizontal = 12.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ComicsIcon(
@@ -352,6 +401,7 @@ private fun SearchField(
                 modifier = Modifier
                     .size(22.dp)
                     .clip(CircleShape)
+                    .background(palette.surfaceAlt)
                     .clickable { onQueryChange("") },
                 contentAlignment = Alignment.Center,
             ) {
@@ -359,7 +409,7 @@ private fun SearchField(
                     kind = ComicsIconKind.Close,
                     contentDescription = "清除搜索",
                     tint = palette.muted,
-                    size = 14.dp,
+                    size = 12.dp,
                 )
             }
         }
@@ -376,6 +426,8 @@ private fun NoMatches(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        IconBadge(icon = ComicsIconKind.Search, size = 64.dp, iconSize = 28.dp)
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "没有找到匹配的漫画",
             style = MaterialTheme.typography.titleMedium,
@@ -402,6 +454,7 @@ private fun ImportPill(
         modifier = modifier
             .clip(ComicsShapes.Control)
             .background(palette.surface)
+            .border(1.dp, palette.hairline, ComicsShapes.Control)
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -425,55 +478,79 @@ private fun ContinueReadingCard(
     onClick: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(ComicsShapes.Panel)
-            .background(palette.surface)
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ComicCoverImage(
-            viewModel = viewModel,
-            comic = item.comic,
-            contentDescription = null,
-            modifier = Modifier
-                .width(56.dp)
-                .aspectRatio(0.72f)
-                .clip(ComicsShapes.Cover),
+    Column {
+        Text(
+            text = "继续阅读",
+            style = MaterialTheme.typography.labelMedium,
+            color = palette.muted,
+            modifier = Modifier.padding(start = ComicsSpacing.xxs, bottom = ComicsSpacing.xs),
         )
-        Spacer(modifier = Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = "继续阅读",
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.onAccentSoft,
-            )
-            Text(
-                text = item.comic.title,
-                style = MaterialTheme.typography.titleMedium,
-                color = palette.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = continueMeta(item),
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.muted,
-                maxLines = 1,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { item.percent },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(ComicsShapes.Panel)
+                .background(palette.surface)
+                .border(1.dp, palette.hairline, ComicsShapes.Panel)
+                .clickable(onClick = onClick)
+                .padding(ComicsSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ComicCoverImage(
+                viewModel = viewModel,
+                comic = item.comic,
+                contentDescription = null,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(ComicsShapes.Pill),
-                color = palette.accent,
-                trackColor = palette.surfaceAlt,
+                    .width(62.dp)
+                    .aspectRatio(0.72f)
+                    .clip(ComicsShapes.Cover),
             )
+            Spacer(modifier = Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "上次读到",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.onAccentSoft,
+                        modifier = Modifier
+                            .clip(ComicsShapes.Pill)
+                            .background(palette.accentSoft)
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    if (item.comic.isOnline) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        StatusPill(
+                            text = "在线",
+                            foreground = palette.onSuccessSoft,
+                            background = palette.successSoft,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = item.comic.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = continueMeta(item),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    maxLines = 1,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { item.percent },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(ComicsShapes.Pill),
+                    color = palette.accent,
+                    trackColor = palette.surfaceAlt,
+                )
+            }
         }
     }
 }
@@ -502,7 +579,8 @@ private fun ComicCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(0.72f)
-                .clip(ComicsShapes.Cover),
+                .clip(ComicsShapes.Cover)
+                .border(1.dp, palette.hairline, ComicsShapes.Cover),
         ) {
             ComicCoverImage(
                 viewModel = viewModel,
@@ -510,34 +588,26 @@ private fun ComicCard(
                 contentDescription = "《${comic.title}》封面",
                 modifier = Modifier.fillMaxSize(),
             )
-            if (comic.isOnline) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(4.dp)
-                        .clip(ComicsShapes.Pill)
-                        .background(Color(0x99000000))
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                ) {
-                    Text(
-                        text = "在线",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = Color.White,
-                    )
-                }
-            }
+            StatusPill(
+                text = if (comic.isOnline) "在线" else "本地",
+                foreground = if (comic.isOnline) palette.onAccent else Color.White,
+                background = if (comic.isOnline) palette.accent else Color(0xB3000000),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(6.dp),
+            )
             if (item.isStarted) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(3.dp)
+                        .height(4.dp)
                         .background(Color(0x66000000)),
                 ) {
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(item.percent)
-                            .height(3.dp)
+                            .fillMaxWidth(item.percent.coerceIn(0f, 1f))
+                            .height(4.dp)
                             .background(palette.accent),
                     )
                 }
@@ -585,7 +655,7 @@ private fun ComicCard(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = comic.title,
             style = MaterialTheme.typography.titleSmall,
@@ -593,6 +663,7 @@ private fun ComicCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = shelfMeta(item),
             style = MaterialTheme.typography.bodySmall,
@@ -687,62 +758,57 @@ private fun EmptyShelf(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 32.dp),
+            .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(
-            modifier = Modifier
-                .size(72.dp)
-                .clip(CircleShape)
-                .background(palette.accentSoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            ComicsIcon(
-                kind = ComicsIconKind.Archive,
-                contentDescription = null,
-                tint = palette.accent,
-                size = 34.dp,
-            )
-        }
+        IconBadge(icon = ComicsIconKind.Archive)
         Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = "书架还是空的",
             style = MaterialTheme.typography.titleLarge,
             color = palette.text,
         )
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = "从系统文件选择器导入一本漫画文件夹，或选择 ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB 压缩包。文件会复制到应用私有目录，离线即可阅读。",
             style = MaterialTheme.typography.bodyMedium,
             color = palette.muted,
+            textAlign = TextAlign.Center,
         )
-        Spacer(modifier = Modifier.height(22.dp))
-        ImportPill(
-            icon = ComicsIconKind.Folder,
+        Spacer(modifier = Modifier.height(24.dp))
+        PillActionButton(
             label = "导入文件夹",
+            icon = ComicsIconKind.Folder,
             modifier = Modifier.fillMaxWidth(),
             onClick = onImportFolder,
         )
         Spacer(modifier = Modifier.height(10.dp))
-        ImportPill(
-            icon = ComicsIconKind.Archive,
-            label = "导入压缩包",
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            onClick = onImportArchive,
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        ImportPill(
-            icon = ComicsIconKind.Source,
-            label = "管理在线图源",
-            modifier = Modifier.fillMaxWidth(),
-            onClick = onOpenSources,
-        )
-        Spacer(modifier = Modifier.height(14.dp))
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            PillActionButton(
+                label = "导入压缩包",
+                icon = ComicsIconKind.Archive,
+                primary = false,
+                modifier = Modifier.weight(1f),
+                onClick = onImportArchive,
+            )
+            PillActionButton(
+                label = "在线图源",
+                icon = ComicsIconKind.Source,
+                primary = false,
+                modifier = Modifier.weight(1f),
+                onClick = onOpenSources,
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "也可以导入自己有权访问的在线图源 JSON 规则，应用不内置任何图源。EPUB 仅支持图片型；带密码的压缩包暂不支持",
             style = MaterialTheme.typography.bodySmall,
             color = palette.muted,
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -757,33 +823,19 @@ private fun ThemeDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
+        shape = ComicsShapes.Hero,
         title = { Text(text = "外观", color = palette.text) },
         text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 ThemeMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(ComicsShapes.Control)
-                            .clickable { onSelect(mode) }
-                            .padding(horizontal = 8.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = palette.text,
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (mode == current) {
-                            ComicsIcon(
-                                kind = ComicsIconKind.Check,
-                                contentDescription = "已选中",
-                                tint = palette.accent,
-                                size = 20.dp,
-                            )
-                        }
-                    }
+                    OptionRow(
+                        label = mode.label,
+                        selected = mode == current,
+                        onClick = { onSelect(mode) },
+                    )
                 }
             }
         },
