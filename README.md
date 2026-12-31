@@ -67,7 +67,7 @@
 
 ## 安装与构建
 
-- 当前版本：`0.0.2`（`versionName`），版本记录见 `CHANGELOG.md`。
+- 当前版本：`0.0.3`（`versionName`），版本记录见 `CHANGELOG.md`。
 - 直接安装：使用构建好的 debug APK，路径 `app/build/outputs/apk/debug/app-debug.apk`。
 - 从源码构建：需要 JDK 17 与 Android SDK 36。
 
