@@ -37,13 +37,18 @@ object SourceExtractor {
         if (match.groups.size > 1) clean(match.groups[1]?.value) else clean(match.value)
 
     /** 抽取列表条目：按 url / title / cover / author / group 捕获组取值并解析地址；按 limit 截断、按 reverse 反序。 */
-    fun extractList(rule: SourceListRule, text: String, baseUrl: String?): List<ListEntry> {
+    fun extractList(
+        rule: SourceListRule,
+        text: String,
+        baseUrl: String?,
+        templateBase: String? = baseUrl,
+    ): List<ListEntry> {
         val regex = compile(rule.regex) ?: return emptyList()
         val entries = ArrayList<ListEntry>()
         for (match in regex.findAll(text)) {
             val rawUrl = groupValue(match, rule.urlGroup)?.takeIf { it.isNotEmpty() } ?: continue
             val candidate = rule.urlTemplate?.let {
-                SourceTemplates.fill(it, mapOf("value" to rawUrl, "base" to baseUrl.orEmpty()))
+                SourceTemplates.fill(it, mapOf("value" to rawUrl, "base" to templateBase.orEmpty()))
             } ?: rawUrl
             val url = SourceTemplates.resolveUrl(baseUrl, candidate) ?: continue
             val title = groupValue(match, rule.titleGroup)?.takeIf { it.isNotEmpty() } ?: url
@@ -79,7 +84,12 @@ object SourceExtractor {
      * 抽取图片候选地址：正则有捕获组时取第 1 组；配置了 split 时再把每个值按分隔符正则拆开
      * （用于懒加载把多张图拼接在一个属性里的情况）；应用 URL 模板并裁剪空白；不超出 maxImages。
      */
-    fun extractImageCandidates(rule: SourcePagesRule, text: String, baseUrl: String? = null): List<String> {
+    fun extractImageCandidates(
+        rule: SourcePagesRule,
+        text: String,
+        baseUrl: String? = null,
+        templateBase: String? = baseUrl,
+    ): List<String> {
         val regex = compile(rule.imagesRegex) ?: return emptyList()
         val splitter = rule.splitSeparator?.let { compile(it) }
         val out = ArrayList<String>()
@@ -90,7 +100,7 @@ object SourceExtractor {
                 val value = part.trim()
                 if (value.isEmpty()) continue
                 val candidate = rule.urlTemplate?.let {
-                    SourceTemplates.fill(it, mapOf("value" to value, "base" to baseUrl.orEmpty()))
+                    SourceTemplates.fill(it, mapOf("value" to value, "base" to templateBase.orEmpty()))
                 } ?: value
                 out += candidate
                 if (out.size >= rule.maxImages) return out

@@ -52,6 +52,14 @@ class SourceTemplatesTest {
             "https://example.org/img%20a.jpg",
             SourceTemplates.resolveUrl("https://example.org/", " /img a.jpg "),
         )
+        assertEquals(
+            "https://example.org/ch/1?p=2",
+            SourceTemplates.resolveUrl("https://example.org/ch/1", "?p=2"),
+        )
+        assertEquals(
+            "https://example.org/ch/1#top",
+            SourceTemplates.resolveUrl("https://example.org/ch/1", "#top"),
+        )
     }
 
     @Test

@@ -79,8 +79,19 @@ object SourceTemplates {
             refUri
         } else {
             val baseText = base?.trim()?.takeIf { it.isNotEmpty() }?.replace(" ", "%20") ?: return null
-            val baseUri = runCatching { URI(baseText) }.getOrNull() ?: return null
-            runCatching { baseUri.resolve(refUri) }.getOrNull() ?: return null
+            if (encodedRef.startsWith("?") || encodedRef.startsWith("#")) {
+                // 仅含查询串或片段的相对引用：拼到基准地址上（URI.resolve 会误丢最后一段路径）
+                val baseNoFragment = baseText.substringBefore('#')
+                val combined = if (encodedRef.startsWith("?")) {
+                    baseNoFragment.substringBefore('?') + encodedRef
+                } else {
+                    baseNoFragment + encodedRef
+                }
+                runCatching { URI(combined) }.getOrNull() ?: return null
+            } else {
+                val baseUri = runCatching { URI(baseText) }.getOrNull() ?: return null
+                runCatching { baseUri.resolve(refUri) }.getOrNull() ?: return null
+            }
         }
         val scheme = resolved.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return null

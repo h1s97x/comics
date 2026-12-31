@@ -160,6 +160,11 @@ class SourceRuleParserTest {
         assertEquals("q={keyword}&page={page}", ok.rule.search.body)
         val badMethod = minimal(extraSearch = ",\n\"method\": \"PUT\"")
         assertTrue(invalidErrors(badMethod).any { it.contains("只支持 GET 或 POST") })
+        val keywordOnlyInBody = minimal(
+            searchUrl = "\"{base}/api/search\"",
+            extraSearch = ",\n\"method\": \"POST\",\n\"body\": \"q={keyword}\"",
+        )
+        assertIs<SourceParseResult.Valid>(SourceRuleParser.parse(keywordOnlyInBody))
     }
 
     @Test

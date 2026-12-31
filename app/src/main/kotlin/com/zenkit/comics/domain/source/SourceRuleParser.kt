@@ -132,14 +132,18 @@ object SourceRuleParser {
         val obj = reader.reqObj(root, "search", "") ?: return null
         reader.checkKeys(obj, SEARCH_KEYS, "search")
         val url = reader.reqString(obj, "url", "search")
-        if (url != null) {
-            if (!url.contains("{keyword}")) reader.errors += "search.url 必须包含 {keyword} 占位符"
-            checkUrlOrTemplate(reader, url, "search.url", baseUrl)
-        }
         val method = reader.optString(obj, "method", "search")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: "GET"
         if (method != "GET" && method != "POST") reader.errors += "search.method 只支持 GET 或 POST"
         val body = reader.optString(obj, "body", "search")?.takeIf { it.isNotEmpty() }
         if (method == "POST" && body == null) reader.errors += "search.method 为 POST 时 search.body 不能为空"
+        if (url != null) {
+            val keywordInUrl = url.contains("{keyword}")
+            val keywordInBody = body?.contains("{keyword}") == true
+            if (!keywordInUrl && !keywordInBody) {
+                reader.errors += "search.url 或 search.body 至少一处必须包含 {keyword} 占位符"
+            }
+            checkUrlOrTemplate(reader, url, "search.url", baseUrl)
+        }
         val headers = reader.headers(obj, "headers", "search")
         val itemsObj = reader.reqObj(obj, "items", "search")
         val items = itemsObj?.let { parseList(reader, it, "search.items", ListKind.ITEMS, baseUrl) }
