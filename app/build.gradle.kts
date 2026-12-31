@@ -29,6 +29,19 @@ android {
     }
 }
 
+kover {
+    reports {
+        variant("debug") {
+            verify {
+                rule {
+                    // 当前 JVM 单测行覆盖率基线约 23.1%（1617 / 6995 行），门槛设为 19% 行覆盖率（留约 4.1 个百分点余量），防止覆盖率回退
+                    minBound(19)
+                }
+            }
+        }
+    }
+}
+
 dependencies {
     implementation(libs.bundles.compose)
     implementation(libs.bundles.lifecycle)
