@@ -3,14 +3,22 @@ package com.zenkit.comics.ui.components
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -31,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.Comic
 import com.zenkit.comics.ui.ComicsViewModel
@@ -90,8 +100,11 @@ fun ZoomablePage(
     onTapCenter: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    retryKey: Int = 0,
+    onRetry: () -> Unit = {},
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = pageIndex, key2 = reqW, key3 = reqH) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, reqH, retryKey) {
         value = viewModel.pageBitmap(pageIndex, reqW, reqH)
     }
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
@@ -169,6 +182,8 @@ fun ZoomablePage(
                         translationY = offset.y
                     },
             )
+        } else if (errorMessage != null) {
+            PageErrorOverlay(message = errorMessage, onRetry = onRetry)
         } else {
             CircularProgressIndicator(
                 color = Color.White.copy(alpha = 0.6f),
@@ -190,8 +205,11 @@ fun WebtoonPage(
     onTapCenter: () -> Unit,
     onZoomChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    errorMessage: String? = null,
+    retryKey: Int = 0,
+    onRetry: () -> Unit = {},
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = pageIndex, key2 = reqW) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, retryKey) {
         value = viewModel.pageBitmap(pageIndex, reqW, 0)
     }
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
@@ -262,6 +280,8 @@ fun WebtoonPage(
                         transformOrigin = TransformOrigin(0.5f, 0f)
                     },
             )
+        } else if (errorMessage != null) {
+            PageErrorOverlay(message = errorMessage, onRetry = onRetry)
         } else {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -274,5 +294,34 @@ fun WebtoonPage(
                 )
             }
         }
+    }
+}
+
+/** 远程图片加载失败时的占位：中文错误提示 + 重试按钮。 */
+@Composable
+private fun PageErrorOverlay(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = Color.White.copy(alpha = 0.82f),
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "重试",
+            style = MaterialTheme.typography.labelLarge,
+            color = Color.White,
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.18f))
+                .clickable(onClick = onRetry)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        )
     }
 }

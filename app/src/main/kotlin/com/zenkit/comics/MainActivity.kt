@@ -28,6 +28,9 @@ class MainActivity : ComponentActivity() {
                     settingsStore = container.settingsStore,
                     imageLoader = container.imageLoader,
                     savedStateHandle = createSavedStateHandle(),
+                    sourceRepository = container.sourceRepository,
+                    sourceEngine = container.sourceEngine,
+                    onlineCache = container.onlineCache,
                 )
             }
         }

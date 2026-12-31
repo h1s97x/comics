@@ -304,6 +304,9 @@ private fun PagedReader(
                         onTapRight = if (settings.direction == ReadingDirection.RTL) goPrev else goNext,
                         onTapCenter = onToggleChrome,
                         onZoomChanged = onZoomChanged,
+                        errorMessage = state.pageErrors[page],
+                        retryKey = state.pageRetries[page] ?: 0,
+                        onRetry = { viewModel.retryPage(page) },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
@@ -384,6 +387,9 @@ private fun ScrollReader(
                 background = background,
                 onTapCenter = onToggleChrome,
                 onZoomChanged = onZoomChanged,
+                errorMessage = state.pageErrors[index],
+                retryKey = state.pageRetries[index] ?: 0,
+                onRetry = { viewModel.retryPage(index) },
             )
         }
     }
@@ -402,12 +408,20 @@ private fun ReaderTopBar(
     val book = state.book ?: return
     val bookmarked = state.bookmarks.any { it.pageIndex == state.currentPage }
     val subtitle = buildString {
-        val author = book.author?.takeIf { it.isNotBlank() }
-        if (author != null) {
-            append(author)
+        val online = state.online
+        if (online != null) {
+            append(online.sourceName)
             append(" · ")
+            append(online.chapter.title)
+            if (online.offline) append(" · 已离线")
+        } else {
+            val author = book.author?.takeIf { it.isNotBlank() }
+            if (author != null) {
+                append(author)
+                append(" · ")
+            }
+            append(book.format.label)
         }
-        append(book.format.label)
         append(" · ")
         append(settings.readingMode.label)
         if (settings.readingMode != ReadingMode.SCROLL) {

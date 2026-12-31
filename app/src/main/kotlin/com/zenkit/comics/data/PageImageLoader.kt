@@ -89,6 +89,26 @@ class PageImageLoader(
         return bitmap
     }
 
+    /** 用已下载好的图片字节解码封面（在线图源：先走磁盘缓存，再进内存缓存）。 */
+    fun loadCoverBytes(bookId: Long, reqW: Int, reqH: Int, open: () -> InputStream): Bitmap? {
+        val key = "$bookId:cover:$reqW:$reqH"
+        cache.get(key)?.let { return it }
+        val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return null
+        val bitmap = BitmapDecoding.decodeSampled({ ByteArrayInputStream(bytes) }, reqW, reqH) ?: return null
+        cache.put(key, bitmap)
+        return bitmap
+    }
+
+    /** 通用远程图片解码（搜索/详情封面等），按 [key] 与目标尺寸缓存。 */
+    fun loadExternal(key: String, reqW: Int, reqH: Int, open: () -> InputStream): Bitmap? {
+        val cacheKey = "ext:$key:$reqW:$reqH"
+        cache.get(cacheKey)?.let { return it }
+        val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return null
+        val bitmap = BitmapDecoding.decodeSampled({ ByteArrayInputStream(bytes) }, reqW, reqH) ?: return null
+        cache.put(cacheKey, bitmap)
+        return bitmap
+    }
+
     fun evictBook(bookId: Long) {
         cache.evictBook(bookId)
     }

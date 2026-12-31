@@ -2,6 +2,11 @@ package com.zenkit.comics.data
 
 import android.content.Context
 import androidx.room.withTransaction
+import com.zenkit.comics.data.net.OkHttpFetcher
+import com.zenkit.comics.data.online.OnlinePageCache
+import com.zenkit.comics.domain.source.HttpFetcher
+import com.zenkit.comics.domain.source.SourceEngine
+import java.io.File
 
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
@@ -30,4 +35,12 @@ class AppContainer(context: Context) {
     val imageLoader: PageImageLoader by lazy { PageImageLoader(appContext) }
 
     val settingsStore: SettingsStore by lazy { SettingsStore(appContext.comicsSettingsDataStore) }
+
+    val sourceRepository: SourceRepository by lazy { RoomSourceRepository(database.sourceDao()) }
+
+    val httpFetcher: HttpFetcher by lazy { OkHttpFetcher() }
+
+    val sourceEngine: SourceEngine by lazy { SourceEngine(httpFetcher) }
+
+    val onlineCache: OnlinePageCache by lazy { OnlinePageCache(File(appContext.filesDir, "online"), httpFetcher) }
 }
