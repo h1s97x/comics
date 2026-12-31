@@ -37,6 +37,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.bundles.archive)
     implementation(libs.serialization.json)
+    implementation(libs.okhttp)
     implementation(libs.zenkit.common)
     ksp(libs.room.compiler)
 
