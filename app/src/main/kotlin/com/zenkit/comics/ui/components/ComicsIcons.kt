@@ -283,6 +283,81 @@ enum class ComicsIconKind(val vector: ImageVector) {
             }
         },
     ),
+    Download(
+        buildIcon("Download") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(5f, 20f)
+                lineTo(19f, 20f)
+                lineTo(19f, 18f)
+                lineTo(5f, 18f)
+                close()
+                moveTo(19f, 9f)
+                lineTo(15f, 9f)
+                lineTo(15f, 3f)
+                lineTo(9f, 3f)
+                lineTo(9f, 9f)
+                lineTo(5f, 9f)
+                lineTo(12f, 16f)
+                close()
+            }
+        },
+    ),
+    Chapters(
+        buildIcon("Chapters") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(4f, 6f)
+                lineTo(20f, 6f)
+                lineTo(20f, 8f)
+                lineTo(4f, 8f)
+                close()
+                moveTo(4f, 11f)
+                lineTo(20f, 11f)
+                lineTo(20f, 13f)
+                lineTo(4f, 13f)
+                close()
+                moveTo(4f, 16f)
+                lineTo(14f, 16f)
+                lineTo(14f, 18f)
+                lineTo(4f, 18f)
+                close()
+            }
+        },
+    ),
+    Source(
+        buildIcon("Source") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 2f)
+                curveTo(6.48f, 2f, 2f, 6.48f, 2f, 12f)
+                curveTo(2f, 17.52f, 6.48f, 22f, 12f, 22f)
+                curveTo(17.52f, 22f, 22f, 17.52f, 22f, 12f)
+                curveTo(22f, 6.48f, 17.52f, 2f, 12f, 2f)
+                close()
+                moveTo(11f, 19.93f)
+                curveTo(7.05f, 19.44f, 4f, 16.08f, 4f, 12f)
+                curveTo(4f, 11.38f, 4.08f, 10.79f, 4.21f, 10.21f)
+                lineTo(9f, 15f)
+                lineTo(9f, 16f)
+                curveTo(9f, 17.1f, 9.9f, 18f, 11f, 18f)
+                close()
+                moveTo(17.9f, 17.39f)
+                curveTo(17.64f, 16.58f, 16.9f, 16f, 16f, 16f)
+                lineTo(15f, 16f)
+                lineTo(15f, 13f)
+                curveTo(15f, 12.45f, 14.55f, 12f, 14f, 12f)
+                lineTo(8f, 12f)
+                lineTo(8f, 10f)
+                lineTo(10f, 10f)
+                curveTo(10.55f, 10f, 11f, 9.55f, 11f, 9f)
+                lineTo(11f, 7f)
+                lineTo(13f, 7f)
+                curveTo(14.1f, 7f, 15f, 6.1f, 15f, 5f)
+                lineTo(15f, 4.59f)
+                curveTo(17.93f, 5.78f, 20f, 8.65f, 20f, 12f)
+                curveTo(20f, 14.08f, 19.2f, 15.97f, 17.9f, 17.39f)
+                close()
+            }
+        },
+    ),
 }
 
 private fun buildIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =

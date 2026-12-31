@@ -61,7 +61,11 @@ fun ComicCoverImage(
     modifier: Modifier = Modifier,
 ) {
     val palette = LocalComicsPalette.current
-    val bitmap by produceState<Bitmap?>(initialValue = null, key1 = comic.id, key2 = comic.coverKey) {
+    val bitmap by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = comic.id,
+        key2 = comic.coverKey ?: comic.coverUrl,
+    ) {
         value = viewModel.coverBitmap(comic, COVER_REQ_WIDTH, COVER_REQ_HEIGHT)
     }
     Box(modifier.background(palette.surfaceAlt), contentAlignment = Alignment.Center) {
@@ -75,7 +79,7 @@ fun ComicCoverImage(
             )
         } else {
             ComicsIcon(
-                kind = ComicsIconKind.Archive,
+                kind = if (comic.isOnline) ComicsIconKind.Source else ComicsIconKind.Archive,
                 contentDescription = null,
                 tint = palette.muted.copy(alpha = 0.5f),
                 size = 30.dp,

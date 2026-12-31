@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ fun ReaderScreen(
     state: ReaderUiState,
     settings: ReaderSettings,
     onBack: () -> Unit,
+    downloads: Map<String, ChapterDownloadState> = emptyMap(),
 ) {
     val background = Color(settings.background.argb)
     var chromeVisible by remember { mutableStateOf(true) }
@@ -86,6 +88,7 @@ fun ReaderScreen(
     var jumpPage by remember { mutableStateOf<Int?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var showBookmarks by remember { mutableStateOf(false) }
+    var showChapters by remember { mutableStateOf(false) }
     // 当前阅读器注册的翻页回调（音量键翻页用），页面切换模式或退出时清空。
     val turner = remember { mutableStateOf<((Int) -> Unit)?>(null) }
 
@@ -165,13 +168,17 @@ fun ReaderScreen(
                         settings = settings,
                         onBack = onBack,
                         onToggleBookmark = { viewModel.toggleBookmark(state.currentPage) },
+                        onOpenChapters = { showChapters = true },
                         onOpenSettings = { showSettings = true },
                         modifier = Modifier.align(Alignment.TopCenter),
                     )
                     ReaderBottomBar(
                         state = state,
                         settings = settings,
+                        downloads = downloads,
                         onOpenBookmarks = { showBookmarks = true },
+                        onOpenChapters = { showChapters = true },
+                        onDownloadCurrent = { state.online?.let { viewModel.downloadChapterFromReader(it.chapter.url) } },
                         onJump = { page ->
                             jumpPage = page
                             zoomed = false
@@ -200,6 +207,20 @@ fun ReaderScreen(
             },
             onDelete = { id -> viewModel.deleteBookmark(id) },
             onDismiss = { showBookmarks = false },
+        )
+    }
+    val online = state.online
+    if (showChapters && online != null) {
+        ChapterListDialog(
+            online = online,
+            downloads = downloads,
+            onSwitch = { url ->
+                showChapters = false
+                viewModel.switchChapter(url)
+            },
+            onDownload = { url -> viewModel.downloadChapterFromReader(url) },
+            onDeleteOffline = { url -> viewModel.deleteOfflineChapter(url) },
+            onDismiss = { showChapters = false },
         )
     }
 }
@@ -401,6 +422,7 @@ private fun ReaderTopBar(
     settings: ReaderSettings,
     onBack: () -> Unit,
     onToggleBookmark: () -> Unit,
+    onOpenChapters: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -460,6 +482,14 @@ private fun ReaderTopBar(
                 )
             }
             Spacer(modifier = Modifier.width(8.dp))
+            if (state.online != null) {
+                BarCircleButton(
+                    icon = ComicsIconKind.Chapters,
+                    label = "目录",
+                    onClick = onOpenChapters,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             BarCircleButton(
                 icon = if (bookmarked) ComicsIconKind.BookmarkFilled else ComicsIconKind.Bookmark,
                 label = if (bookmarked) "取消当前页书签" else "为当前页添加书签",
@@ -480,7 +510,10 @@ private fun ReaderTopBar(
 private fun ReaderBottomBar(
     state: ReaderUiState,
     settings: ReaderSettings,
+    downloads: Map<String, ChapterDownloadState>,
     onOpenBookmarks: () -> Unit,
+    onOpenChapters: () -> Unit,
+    onDownloadCurrent: () -> Unit,
     onJump: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -537,6 +570,38 @@ private fun ReaderBottomBar(
                 modifier = Modifier.weight(1f),
                 maxLines = 1,
             )
+            val online = state.online
+            if (online != null) {
+                val download = downloads[online.chapter.url]
+                val downloaded = online.chapter.url in online.downloaded
+                val label = when {
+                    download?.running == true -> if (download.total > 0) "下载中 ${download.done}/${download.total}" else "下载中…"
+                    downloaded -> "已离线"
+                    else -> "下载本章"
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(ComicsShapes.Pill)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable { if (downloaded || download?.running == true) onOpenChapters() else onDownloadCurrent() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ComicsIcon(
+                        kind = ComicsIconKind.Download,
+                        contentDescription = null,
+                        tint = Color.White,
+                        size = 15.dp,
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+            }
             Row(
                 modifier = Modifier
                     .clip(ComicsShapes.Pill)
@@ -580,6 +645,120 @@ private fun pageLabel(state: ReaderUiState, settings: ReaderSettings): String {
             "第 ${current + 1} / $total 页 · ${PageProgress.percentText(PageProgress.percent(current, total))}"
         }
     }
+}
+
+@Composable
+private fun ChapterListDialog(
+    online: OnlineReaderState,
+    downloads: Map<String, ChapterDownloadState>,
+    onSwitch: (String) -> Unit,
+    onDownload: (String) -> Unit,
+    onDeleteOffline: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val palette = LocalComicsPalette.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        title = { Text(text = "目录 · 共 ${online.chapters.size} 章", color = palette.text) },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                ) {
+                    items(online.chapters.size) { index ->
+                        val chapter = online.chapters[index]
+                        val isCurrent = chapter.url == online.chapter.url
+                        val download = downloads[chapter.url]
+                        val offline = chapter.url in online.downloaded
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(ComicsShapes.Control)
+                                    .clickable { if (!isCurrent) onSwitch(chapter.url) }
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = chapter.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (isCurrent) palette.accent else palette.text,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val subtitle = buildString {
+                                        if (isCurrent) append("当前章节")
+                                        val group = chapter.group?.takeIf { it.isNotBlank() }
+                                        if (group != null) {
+                                            if (isNotEmpty()) append(" · ")
+                                            append(group)
+                                        }
+                                    }
+                                    if (subtitle.isNotEmpty()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.muted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                when {
+                                    download?.running == true -> Text(
+                                        text = if (download.total > 0) "${download.done}/${download.total}" else "准备中",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.accent,
+                                        modifier = Modifier.padding(horizontal = 8.dp),
+                                    )
+                                    offline -> {
+                                        Text(
+                                            text = "已离线",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = palette.accent,
+                                        )
+                                        TextButton(onClick = { onDeleteOffline(chapter.url) }) {
+                                            Text(text = "删除", color = palette.danger)
+                                        }
+                                    }
+                                    else -> TextButton(onClick = { onDownload(chapter.url) }) {
+                                        Text(
+                                            text = if (download?.error != null) "重试" else "下载",
+                                            color = palette.accent,
+                                        )
+                                    }
+                                }
+                            }
+                            if (download?.error != null && !download.running) {
+                                Text(
+                                    text = "下载失败：${download.error}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.danger,
+                                    modifier = Modifier.padding(start = 6.dp, bottom = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "切换章节需要联网；已下载的章节可离线阅读。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = "关闭", color = palette.accent)
+            }
+        },
+    )
 }
 
 @Composable

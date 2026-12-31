@@ -31,8 +31,14 @@ import com.zenkit.comics.domain.SpreadLayout
 import com.zenkit.comics.domain.ThemeMode
 import com.zenkit.comics.domain.source.SourceChapter
 import com.zenkit.comics.domain.source.SourceComicDetail
+import com.zenkit.comics.domain.source.SourceDemo
 import com.zenkit.comics.domain.source.SourceEngine
 import com.zenkit.comics.domain.source.SourceImage
+import com.zenkit.comics.domain.source.SourceParseResult
+import com.zenkit.comics.domain.source.SourceRule
+import com.zenkit.comics.domain.source.SourceRuleParser
+import com.zenkit.comics.domain.source.SourceSearchItem
+import com.zenkit.comics.domain.source.SourceSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -48,7 +54,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
@@ -60,6 +68,66 @@ data class ShelfUiState(
     val message: String? = null,
     val query: String = "",
     val totalCount: Int = 0,
+    val onlineCount: Int = 0,
+)
+
+/** 应用内一级页面路由：书架、图源管理、某图源的在线搜索（含详情）。 */
+sealed interface AppRoute {
+    data object Shelf : AppRoute
+
+    data object Sources : AppRoute
+
+    data class OnlineSearch(val sourceId: String) : AppRoute
+}
+
+/** 图源 JSON 编辑器状态：新建或编辑已有图源。 */
+data class SourceEditorState(
+    val sourceId: String? = null,
+    val title: String = "导入图源",
+    val text: String = "",
+    val error: String? = null,
+    val saving: Boolean = false,
+)
+
+data class SourcesUiState(
+    val sources: List<SourceSummary> = emptyList(),
+    val loaded: Boolean = false,
+    val editor: SourceEditorState? = null,
+    val demoVisible: Boolean = false,
+)
+
+data class OnlineDetailUiState(
+    val item: SourceSearchItem,
+    val loading: Boolean = true,
+    val error: String? = null,
+    val detail: SourceComicDetail? = null,
+    val onShelf: Boolean = false,
+    val bookId: Long? = null,
+    val offlineChapters: Set<String> = emptySet(),
+)
+
+data class OnlineSearchUiState(
+    val sourceId: String = "",
+    val sourceName: String = "",
+    val query: String = "",
+    val searching: Boolean = false,
+    val searched: Boolean = false,
+    val loadingMore: Boolean = false,
+    val results: List<SourceSearchItem> = emptyList(),
+    val page: Int = 0,
+    val canLoadMore: Boolean = false,
+    val error: String? = null,
+    val detail: OnlineDetailUiState? = null,
+)
+
+/** 整章离线下载进度（以章节地址为 key）。 */
+data class ChapterDownloadState(
+    val bookId: Long,
+    val chapter: SourceChapter,
+    val done: Int = 0,
+    val total: Int = 0,
+    val running: Boolean = true,
+    val error: String? = null,
 )
 
 /** 在线阅读的上下文：图源、章节列表、当前章节与离线状态。 */
@@ -137,6 +205,18 @@ class ComicsViewModel(
     private val _reader = MutableStateFlow(ReaderUiState())
     val reader: StateFlow<ReaderUiState> = _reader.asStateFlow()
 
+    private val _route = MutableStateFlow<AppRoute>(AppRoute.Shelf)
+    val route: StateFlow<AppRoute> = _route.asStateFlow()
+
+    private val _sources = MutableStateFlow(SourcesUiState())
+    val sources: StateFlow<SourcesUiState> = _sources.asStateFlow()
+
+    private val _onlineSearch = MutableStateFlow(OnlineSearchUiState())
+    val onlineSearch: StateFlow<OnlineSearchUiState> = _onlineSearch.asStateFlow()
+
+    private val _downloads = MutableStateFlow<Map<String, ChapterDownloadState>>(emptyMap())
+    val downloads: StateFlow<Map<String, ChapterDownloadState>> = _downloads.asStateFlow()
+
     /** 音量键翻页请求：+1 下一页，-1 上一页。 */
     private val _turnRequests = MutableSharedFlow<Int>(extraBufferCapacity = 1)
     val turnRequests: SharedFlow<Int> = _turnRequests.asSharedFlow()
@@ -148,6 +228,8 @@ class ComicsViewModel(
     private var bookmarkJob: Job? = null
     private var saveJob: Job? = null
     private var preloadJob: Job? = null
+    private val downloadJobs = HashMap<String, Job>()
+    private val shelfMutex = Mutex()
 
     init {
         viewModelScope.launch {
@@ -168,8 +250,14 @@ class ComicsViewModel(
                         loaded = true,
                         query = shelfQuery.query,
                         totalCount = sorted.size,
+                        onlineCount = sorted.count { item -> item.comic.isOnline },
                     )
                 }
+            }
+        }
+        viewModelScope.launch {
+            sourceRepository.observeSources().collect { list ->
+                _sources.update { it.copy(sources = list, loaded = true) }
             }
         }
         savedStateHandle.get<Long>(KEY_OPEN_BOOK)?.let { bookId ->
@@ -694,7 +782,9 @@ class ComicsViewModel(
                 current.copy(pageSizes = current.pageSizes.toMutableList().also { it[pageIndex] = size })
             }
         }
-        withContext(Dispatchers.IO) { PageSizeStore.append(book.sourcePath, pageIndex, size) }
+        if (book.format != ComicFormat.ONLINE) {
+            withContext(Dispatchers.IO) { PageSizeStore.append(book.sourcePath, pageIndex, size) }
+        }
         recomputeSpreads(_settings.value.reader)
     }
 
@@ -754,6 +844,556 @@ class ComicsViewModel(
         }
     }
 
+    // ---------- 图源管理 ----------
+
+    fun openSources() {
+        _route.value = AppRoute.Sources
+    }
+
+    fun closeSources() {
+        _route.value = AppRoute.Shelf
+    }
+
+    /** 从系统文件选择器导入图源 JSON：读取上限 64 KB，校验失败时打开编辑器并带上错误原因。 */
+    fun importSourceFile(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) { importer.readText(uri, MAX_SOURCE_BYTES) }
+            if (text.isNullOrBlank()) {
+                showMessage("无法读取文件：请确认是 UTF-8 编码的 JSON 文本，且不超过 64 KB")
+                return@launch
+            }
+            when (val parsed = SourceRuleParser.parse(text)) {
+                is SourceParseResult.Valid -> persistSource(parsed.rule, text, fromEditor = false)
+                is SourceParseResult.Invalid -> {
+                    _sources.update {
+                        it.copy(
+                            editor = SourceEditorState(
+                                title = "导入图源",
+                                text = text,
+                                error = parsed.errors.joinToString("\n"),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun openEditorNew() {
+        _sources.update { it.copy(editor = SourceEditorState(title = "粘贴 JSON 导入图源", text = "")) }
+    }
+
+    fun openEditorExisting(id: String) {
+        viewModelScope.launch {
+            val stored = runCatching { sourceRepository.getStoredSource(id) }.getOrNull() ?: return@launch
+            _sources.update {
+                it.copy(
+                    editor = SourceEditorState(
+                        sourceId = stored.summary.id,
+                        title = "编辑图源「${stored.summary.name}」",
+                        text = stored.ruleJson,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun updateEditorText(text: String) {
+        _sources.update { current ->
+            val editor = current.editor ?: return@update current
+            current.copy(editor = editor.copy(text = text, error = null))
+        }
+    }
+
+    fun closeEditor() {
+        _sources.update { current -> if (current.editor?.saving == true) current else current.copy(editor = null) }
+    }
+
+    fun submitEditor() {
+        val editor = _sources.value.editor ?: return
+        if (editor.saving) return
+        if (editor.text.isBlank()) {
+            _sources.update { current -> current.copy(editor = editor.copy(error = "请粘贴图源 JSON 或从文件导入")) }
+            return
+        }
+        _sources.update { current -> current.copy(editor = editor.copy(saving = true, error = null)) }
+        viewModelScope.launch {
+            when (val parsed = SourceRuleParser.parse(editor.text)) {
+                is SourceParseResult.Valid -> persistSource(parsed.rule, editor.text, fromEditor = true)
+                is SourceParseResult.Invalid -> {
+                    _sources.update { current ->
+                        val active = current.editor ?: return@update current
+                        current.copy(editor = active.copy(saving = false, error = parsed.errors.joinToString("\n")))
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun persistSource(rule: SourceRule, raw: String, fromEditor: Boolean) {
+        val existed = runCatching { sourceRepository.getStoredSource(rule.id) }.getOrNull() != null
+        val result = runCatching { withContext(Dispatchers.IO) { sourceRepository.saveSource(rule, raw, now()) } }
+        result.fold(
+            onSuccess = {
+                _sources.update { it.copy(editor = null) }
+                showMessage(if (existed) "已更新图源「${rule.name}」" else "已导入图源「${rule.name}」")
+            },
+            onFailure = { error ->
+                val message = "保存失败：${error.message ?: "未知错误"}"
+                _sources.update { current ->
+                    if (fromEditor) {
+                        val active = current.editor ?: return@update current
+                        current.copy(editor = active.copy(saving = false, error = message))
+                    } else {
+                        current
+                    }
+                }
+                showMessage(message)
+            },
+        )
+    }
+
+    fun deleteSource(id: String) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { sourceRepository.deleteSource(id) } }
+                .onSuccess {
+                    if (_onlineSearch.value.sourceId == id) closeSources()
+                    showMessage("已删除图源")
+                }
+                .onFailure { showMessage("删除失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun setSourceEnabled(id: String, enabled: Boolean) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { sourceRepository.setEnabled(id, enabled, now()) } }
+                .onFailure { showMessage("操作失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun showDemoTemplate() {
+        _sources.update { it.copy(demoVisible = true) }
+    }
+
+    fun closeDemoTemplate() {
+        _sources.update { it.copy(demoVisible = false) }
+    }
+
+    fun newFromTemplate() {
+        _sources.update {
+            it.copy(
+                demoVisible = false,
+                editor = SourceEditorState(title = "用示例模板新建图源", text = SourceDemo.TEMPLATE_JSON),
+            )
+        }
+    }
+
+    // ---------- 在线搜索与详情 ----------
+
+    fun openOnlineSearch(sourceId: String) {
+        val summary = _sources.value.sources.firstOrNull { it.id == sourceId }
+        if (summary == null || !summary.enabled) {
+            showMessage("请先启用该图源")
+            return
+        }
+        _onlineSearch.value = OnlineSearchUiState(sourceId = summary.id, sourceName = summary.name)
+        _route.value = AppRoute.OnlineSearch(sourceId)
+    }
+
+    fun closeOnlineSearch() {
+        _onlineSearch.value = OnlineSearchUiState()
+        _route.value = AppRoute.Sources
+    }
+
+    fun setOnlineQuery(query: String) {
+        _onlineSearch.update { it.copy(query = query) }
+    }
+
+    fun submitOnlineSearch() {
+        val state = _onlineSearch.value
+        if (state.searching) return
+        val keyword = state.query.trim()
+        if (keyword.isEmpty()) {
+            _onlineSearch.update { it.copy(error = "请输入要搜索的漫画名或作者") }
+            return
+        }
+        val sourceId = state.sourceId
+        val summary = _sources.value.sources.firstOrNull { it.id == sourceId }
+        if (summary == null || !summary.enabled) {
+            _onlineSearch.update { it.copy(error = "图源不存在或已禁用，请返回「图源」启用后再试") }
+            return
+        }
+        _onlineSearch.update {
+            it.copy(
+                searching = true,
+                searched = false,
+                loadingMore = false,
+                results = emptyList(),
+                page = 0,
+                canLoadMore = false,
+                error = null,
+                detail = null,
+            )
+        }
+        viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rule = sourceRepository.getSource(sourceId) ?: error("图源不存在或规则已损坏")
+                    val items = sourceEngine.search(rule, keyword, page = 1)
+                    rule to items
+                }
+            }
+            if (_onlineSearch.value.sourceId != sourceId) return@launch
+            fetched.fold(
+                onSuccess = { (rule, items) ->
+                    _onlineSearch.update {
+                        it.copy(
+                            searching = false,
+                            searched = true,
+                            results = items,
+                            page = 1,
+                            canLoadMore = hasSearchPagination(rule) && items.isNotEmpty() && 1 < MAX_SEARCH_PAGES,
+                            error = if (items.isEmpty()) "没有找到相关漫画，换个关键词或换一个图源试试" else null,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _onlineSearch.update {
+                        it.copy(searching = false, searched = true, error = "搜索失败：${error.message ?: "网络请求失败"}")
+                    }
+                },
+            )
+        }
+    }
+
+    fun loadMoreOnlineSearch() {
+        val state = _onlineSearch.value
+        if (state.loadingMore || state.searching || !state.canLoadMore) return
+        val sourceId = state.sourceId
+        val keyword = state.query.trim()
+        val nextPage = state.page + 1
+        _onlineSearch.update { it.copy(loadingMore = true, error = null) }
+        viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rule = sourceRepository.getSource(sourceId) ?: error("图源不存在或规则已损坏")
+                    val items = sourceEngine.search(rule, keyword, page = nextPage)
+                    rule to items
+                }
+            }
+            if (_onlineSearch.value.sourceId != sourceId) return@launch
+            fetched.fold(
+                onSuccess = { (rule, items) ->
+                    _onlineSearch.update { current ->
+                        val known = current.results.map { it.url }.toSet()
+                        val merged = current.results + items.filter { it.url !in known }
+                        current.copy(
+                            loadingMore = false,
+                            results = merged,
+                            page = nextPage,
+                            canLoadMore = hasSearchPagination(rule) && items.isNotEmpty() && nextPage < MAX_SEARCH_PAGES && merged.size < MAX_SEARCH_RESULTS,
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _onlineSearch.update { it.copy(loadingMore = false, error = "加载更多失败：${error.message ?: "网络请求失败"}") }
+                },
+            )
+        }
+    }
+
+    private fun hasSearchPagination(rule: SourceRule): Boolean =
+        rule.search.url.contains("{page}") || rule.search.body?.contains("{page}") == true
+
+    fun openOnlineDetail(item: SourceSearchItem) {
+        val state = _onlineSearch.value
+        val sourceId = state.sourceId
+        _onlineSearch.update { it.copy(detail = OnlineDetailUiState(item = item, loading = true), error = null) }
+        viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rule = sourceRepository.getSource(sourceId) ?: error("图源不存在或规则已损坏")
+                    sourceEngine.detail(
+                        rule = rule,
+                        url = item.url,
+                        fallbackTitle = item.title,
+                        fallbackAuthor = item.author,
+                        fallbackCover = item.coverUrl,
+                    )
+                }
+            }
+            if (_onlineSearch.value.detail?.item?.url != item.url) return@launch
+            fetched.fold(
+                onSuccess = { detail ->
+                    val existing = runCatching { repository.findOnlineComic(sourceId, item.url) }.getOrNull()
+                    val offline = if (existing != null) {
+                        withContext(Dispatchers.IO) {
+                            runCatching { onlineCache.offlineChapterUrls(existing.id, detail.chapters.map { it.url }) }
+                                .getOrDefault(emptySet())
+                        }
+                    } else {
+                        emptySet()
+                    }
+                    if (_onlineSearch.value.detail?.item?.url != item.url) return@launch
+                    _onlineSearch.update { current ->
+                        val active = current.detail ?: return@update current
+                        current.copy(
+                            detail = active.copy(
+                                loading = false,
+                                error = null,
+                                detail = detail,
+                                onShelf = existing != null,
+                                bookId = existing?.id,
+                                offlineChapters = offline,
+                            ),
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    if (_onlineSearch.value.detail?.item?.url != item.url) return@launch
+                    _onlineSearch.update { current ->
+                        val active = current.detail ?: return@update current
+                        current.copy(
+                            detail = active.copy(loading = false, error = "加载详情失败：${error.message ?: "网络请求失败"}"),
+                        )
+                    }
+                },
+            )
+        }
+    }
+
+    fun closeOnlineDetail() {
+        _onlineSearch.update { it.copy(detail = null) }
+    }
+
+    // ---------- 书架收录、开始阅读与整章离线下载 ----------
+
+    /** 把在线漫画加入书架（按图源 + 详情地址去重），返回已入库的漫画。 */
+    private suspend fun ensureOnlineComic(sourceId: String, item: SourceSearchItem, detail: SourceComicDetail): Comic =
+        shelfMutex.withLock {
+            repository.findOnlineComic(sourceId, item.url)?.let { return@withLock it }
+            val comic = Comic(
+                id = 0L,
+                title = detail.title.ifBlank { item.title },
+                author = detail.author ?: item.author,
+                format = ComicFormat.ONLINE,
+                sourcePath = "",
+                coverKey = null,
+                pageCount = 0,
+                importedAt = now(),
+                lastReadAt = null,
+                sourceId = sourceId,
+                remoteUrl = item.url,
+                coverUrl = detail.coverUrl ?: item.coverUrl,
+            )
+            val newId = withContext(Dispatchers.IO) { repository.insertComic(comic) }
+            withContext(Dispatchers.IO) { runCatching { onlineCache.saveChaptersSnapshot(newId, detail, now()) } }
+            repository.getComic(newId) ?: comic.copy(id = newId)
+        }
+
+    fun addToShelfFromDetail() {
+        val state = _onlineSearch.value
+        val active = state.detail ?: return
+        val detail = active.detail ?: return
+        if (active.onShelf) {
+            showMessage("这本漫画已在书架中")
+            return
+        }
+        viewModelScope.launch {
+            val result = runCatching { ensureOnlineComic(state.sourceId, active.item, detail) }
+            result.fold(
+                onSuccess = { comic ->
+                    _onlineSearch.update { current ->
+                        val d = current.detail ?: return@update current
+                        if (d.item.url != active.item.url) return@update current
+                        current.copy(detail = d.copy(onShelf = true, bookId = comic.id))
+                    }
+                    showMessage("已加入书架：《${comic.title}》")
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    showMessage("加入书架失败：${error.message ?: "未知错误"}")
+                },
+            )
+        }
+    }
+
+    /** 从详情页打开章节：先加入书架并保存章节快照，再进入阅读。 */
+    fun openOnlineChapter(chapterUrl: String) {
+        val state = _onlineSearch.value
+        val active = state.detail ?: return
+        val detail = active.detail ?: return
+        if (active.loading) return
+        if (detail.chapters.none { it.url == chapterUrl }) return
+        viewModelScope.launch {
+            val result = runCatching { ensureOnlineComic(state.sourceId, active.item, detail) }
+            val comic = result.getOrElse { error ->
+                if (error is CancellationException) throw error
+                showMessage("无法加入书架：${error.message ?: "未知错误"}")
+                return@launch
+            }
+            _onlineSearch.update { current ->
+                val d = current.detail ?: return@update current
+                if (d.item.url != active.item.url) return@update current
+                current.copy(detail = d.copy(onShelf = true, bookId = comic.id))
+            }
+            savedStateHandle[KEY_OPEN_BOOK] = comic.id
+            loadReader(comic.id, forcedChapterUrl = chapterUrl)
+        }
+    }
+
+    /** 阅读页里下载当前打开的图源的某一章到本地缓存。 */
+    fun downloadChapterFromReader(chapterUrl: String) {
+        val state = _reader.value
+        val online = state.online ?: return
+        val chapter = online.chapters.firstOrNull { it.url == chapterUrl } ?: return
+        startDownload(state.bookId, online.sourceId, online.detailUrl, chapter)
+    }
+
+    /** 详情页里下载某一章：必要时先把漫画加入书架。 */
+    fun downloadChapterFromDetail(chapterUrl: String) {
+        val state = _onlineSearch.value
+        val active = state.detail ?: return
+        val detail = active.detail ?: return
+        val chapter = detail.chapters.firstOrNull { it.url == chapterUrl } ?: return
+        if (_downloads.value[chapterUrl]?.running == true) return
+        viewModelScope.launch {
+            val result = runCatching { ensureOnlineComic(state.sourceId, active.item, detail) }
+            val comic = result.getOrElse { error ->
+                if (error is CancellationException) throw error
+                showMessage("无法加入书架：${error.message ?: "未知错误"}")
+                return@launch
+            }
+            _onlineSearch.update { current ->
+                val d = current.detail ?: return@update current
+                if (d.item.url != active.item.url) return@update current
+                current.copy(detail = d.copy(onShelf = true, bookId = comic.id))
+            }
+            startDownload(comic.id, state.sourceId, active.item.url, chapter)
+        }
+    }
+
+    private fun startDownload(bookId: Long, sourceId: String, detailUrl: String, chapter: SourceChapter) {
+        val key = chapter.url
+        if (_downloads.value[key]?.running == true) return
+        downloadJobs[key]?.cancel()
+        _downloads.update {
+            it + (key to ChapterDownloadState(bookId = bookId, chapter = chapter, running = true))
+        }
+        downloadJobs[key] = viewModelScope.launch {
+            val outcome = withContext(Dispatchers.IO) {
+                runCatching {
+                    val rule = sourceRepository.getSource(sourceId) ?: error("图源不存在或已被删除")
+                    val manifest = onlineCache.loadChapterManifest(bookId, key)
+                    val images = manifest?.images?.takeIf { it.isNotEmpty() }
+                        ?: sourceEngine.pages(rule, key, detailUrl)
+                    if (images.isEmpty()) error("本章没有找到图片")
+                    _downloads.update { current ->
+                        current[key]?.let { current + (key to it.copy(total = images.size)) } ?: current
+                    }
+                    val count = onlineCache.downloadImages(bookId, images, concurrency = 4) { done, total ->
+                        _downloads.update { current ->
+                            current[key]?.let { current + (key to it.copy(done = done, total = total)) } ?: current
+                        }
+                    }
+                    onlineCache.saveChapterManifest(bookId, chapter, detailUrl, images, now())
+                    count
+                }
+            }
+            outcome.fold(
+                onSuccess = { count ->
+                    _downloads.update { current ->
+                        current[key]?.let {
+                            current + (key to it.copy(done = count, total = count, running = false, error = null))
+                        } ?: current
+                    }
+                    showMessage("《${chapter.title}》已下载 $count 页，可离线阅读")
+                    syncOfflineState(bookId)
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    val message = error.message ?: "未知错误"
+                    _downloads.update { current ->
+                        current[key]?.let { current + (key to it.copy(running = false, error = message)) } ?: current
+                    }
+                    showMessage("下载失败：$message")
+                },
+            )
+        }
+    }
+
+    /** 删除某章的离线缓存（阅读页目录里调用）。 */
+    fun deleteOfflineChapter(chapterUrl: String) {
+        val state = _reader.value
+        val online = state.online ?: return
+        val bookId = state.bookId
+        if (_downloads.value[chapterUrl]?.running == true) {
+            showMessage("该章正在下载，请稍后再删除")
+            return
+        }
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { runCatching { onlineCache.removeChapter(bookId, chapterUrl) } }
+            val downloaded = withContext(Dispatchers.IO) {
+                runCatching { onlineCache.offlineChapterUrls(bookId, online.chapters.map { it.url }) }.getOrDefault(emptySet())
+            }
+            _reader.update { current ->
+                if (current.bookId == bookId && current.online != null) {
+                    current.copy(online = current.online.copy(downloaded = downloaded))
+                } else {
+                    current
+                }
+            }
+            showMessage("已删除离线章节")
+        }
+    }
+
+    /** 下载完成后刷新阅读页与详情页的离线标记。 */
+    private suspend fun syncOfflineState(bookId: Long) {
+        val reader = _reader.value
+        val online = reader.online
+        if (online != null && reader.bookId == bookId) {
+            val downloaded = withContext(Dispatchers.IO) {
+                runCatching { onlineCache.offlineChapterUrls(bookId, online.chapters.map { it.url }) }.getOrDefault(emptySet())
+            }
+            _reader.update { current ->
+                if (current.bookId == bookId && current.online != null) {
+                    current.copy(online = current.online.copy(downloaded = downloaded))
+                } else {
+                    current
+                }
+            }
+        }
+        val search = _onlineSearch.value
+        val active = search.detail
+        val detail = active?.detail
+        if (active != null && detail != null && active.bookId == bookId) {
+            val offline = withContext(Dispatchers.IO) {
+                runCatching { onlineCache.offlineChapterUrls(bookId, detail.chapters.map { it.url }) }.getOrDefault(emptySet())
+            }
+            _onlineSearch.update { current ->
+                val d = current.detail ?: return@update current
+                if (d.item.url != active.item.url) return@update current
+                current.copy(detail = d.copy(offlineChapters = offline))
+            }
+        }
+    }
+
+    /** 搜索/详情页的远程封面（共享磁盘缓存 + 内存缓存）；失败返回 null 由界面显示占位。 */
+    suspend fun remoteCoverBitmap(sourceId: String, url: String?, reqW: Int, reqH: Int): Bitmap? {
+        val coverUrl = url?.takeIf { it.isNotBlank() } ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val rule = sourceRepository.getSource(sourceId) ?: return@runCatching null
+                val image = sourceEngine.coverImage(rule, null, coverUrl)
+                val bytes = onlineCache.loadSharedImage(image)
+                imageLoader.loadExternal("$sourceId:$coverUrl", reqW, reqH) { ByteArrayInputStream(bytes) }
+            }.getOrNull()
+        }
+    }
+
     private fun closeSource() {
         runCatching { source?.close() }
         source = null
@@ -765,11 +1405,16 @@ class ComicsViewModel(
     }
 
     override fun onCleared() {
+        downloadJobs.values.forEach { it.cancel() }
+        downloadJobs.clear()
         closeSource()
         super.onCleared()
     }
 
     companion object {
         private const val KEY_OPEN_BOOK = "open_book_id"
+        private const val MAX_SOURCE_BYTES = 64 * 1024
+        private const val MAX_SEARCH_PAGES = 10
+        private const val MAX_SEARCH_RESULTS = 200
     }
 }

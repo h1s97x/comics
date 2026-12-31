@@ -9,6 +9,8 @@ import com.zenkit.comics.domain.ComicFormat
 import com.zenkit.comics.domain.ImageFiles
 import com.zenkit.comics.domain.PathInference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.zip.ZipException
@@ -26,6 +28,25 @@ class ComicImporter(
     private val repository: ComicRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) {
+    /**
+     * 读取系统文件选择器选中的文本文件（如用户自备的图源 JSON），限制最大字节数，UTF-8 去 BOM。
+     * 读不到或超过上限返回 null，由界面给出中文提示。
+     */
+    suspend fun readText(uri: Uri, maxBytes: Int = 64 * 1024): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            resolver.openInputStream(uri)?.use { input ->
+                val buffer = ByteArray(maxBytes + 1)
+                var read = 0
+                while (read < buffer.size) {
+                    val count = input.read(buffer, read, buffer.size - read)
+                    if (count < 0) break
+                    read += count
+                }
+                if (read > maxBytes) null else String(buffer, 0, read, Charsets.UTF_8).removePrefix("\uFEFF")
+            }
+        }.getOrNull()
+    }
+
     /** 导入文件夹（ACTION_OPEN_DOCUMENT_TREE 返回的树 URI），只复制图片与 ComicInfo.xml。 */
     suspend fun importTree(treeUri: Uri): ImportResult {
         val staging = fileStore.newStagingDir()

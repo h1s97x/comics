@@ -29,6 +29,10 @@ fun ComicsApp(viewModel: ComicsViewModel) {
     val settings by viewModel.settings.collectAsState()
     val openBookId by viewModel.openBookId.collectAsState()
     val reader by viewModel.reader.collectAsState()
+    val route by viewModel.route.collectAsState()
+    val sourcesState by viewModel.sources.collectAsState()
+    val onlineSearch by viewModel.onlineSearch.collectAsState()
+    val downloads by viewModel.downloads.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     val folderLauncher = rememberLauncherForActivityResult(
@@ -40,6 +44,11 @@ fun ComicsApp(viewModel: ComicsViewModel) {
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) viewModel.importArchive(uri)
+    }
+    val sourceFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importSourceFile(uri)
     }
 
     LaunchedEffect(shelf.message) {
@@ -59,6 +68,30 @@ fun ComicsApp(viewModel: ComicsViewModel) {
                 state = reader,
                 settings = settings.reader,
                 onBack = { viewModel.closeReader() },
+                downloads = downloads,
+            )
+        } else if (route is AppRoute.Sources) {
+            SourcesScreen(
+                viewModel = viewModel,
+                state = sourcesState,
+                onPickFile = {
+                    sourceFileLauncher.launch(
+                        arrayOf(
+                            "application/json",
+                            "text/json",
+                            "text/plain",
+                            "application/octet-stream",
+                        ),
+                    )
+                },
+                onBack = { viewModel.closeSources() },
+            )
+        } else if (route is AppRoute.OnlineSearch) {
+            OnlineSearchScreen(
+                viewModel = viewModel,
+                state = onlineSearch,
+                downloads = downloads,
+                onBack = { viewModel.closeOnlineSearch() },
             )
         } else {
             ShelfScreen(
@@ -66,6 +99,7 @@ fun ComicsApp(viewModel: ComicsViewModel) {
                 state = shelf,
                 settings = settings,
                 onImportFolder = { folderLauncher.launch(null) },
+                onOpenSources = { viewModel.openSources() },
                 onImportArchive = {
                     archiveLauncher.launch(
                         arrayOf(

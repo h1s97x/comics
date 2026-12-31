@@ -65,6 +65,7 @@ fun ShelfScreen(
     settings: AppSettings,
     onImportFolder: () -> Unit,
     onImportArchive: () -> Unit,
+    onOpenSources: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
     var sortMenu by remember { mutableStateOf(false) }
@@ -95,14 +96,22 @@ fun ShelfScreen(
                     )
                     Text(
                         text = when {
-                            state.totalCount == 0 -> "本地漫画阅读器"
-                            state.query.isBlank() -> "书架 · ${state.totalCount} 本 · 全部本地存储"
-                            else -> "书架 · ${state.comics.size} / ${state.totalCount} 本"
+                            state.totalCount == 0 -> "本地漫画阅读器 · 可添加在线图源"
+                            state.query.isNotBlank() -> "书架 · ${state.comics.size} / ${state.totalCount} 本"
+                            state.onlineCount > 0 && state.onlineCount == state.totalCount -> "书架 · ${state.totalCount} 本 · 全部在线"
+                            state.onlineCount > 0 -> "书架 · ${state.totalCount} 本 · 在线 ${state.onlineCount} · 本地 ${state.totalCount - state.onlineCount}"
+                            else -> "书架 · ${state.totalCount} 本 · 全部本地存储"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.muted,
                     )
                 }
+                CircleActionButton(
+                    icon = ComicsIconKind.Source,
+                    label = "在线图源",
+                    onClick = onOpenSources,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Box {
                     CircleActionButton(
                         icon = ComicsIconKind.Sort,
@@ -171,6 +180,7 @@ fun ShelfScreen(
                     modifier = Modifier.weight(1f),
                     onImportFolder = onImportFolder,
                     onImportArchive = onImportArchive,
+                    onOpenSources = onOpenSources,
                 )
             } else if (state.comics.isEmpty()) {
                 NoMatches(modifier = Modifier.weight(1f))
@@ -449,7 +459,7 @@ private fun ContinueReadingCard(
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "第 ${item.currentPage + 1} / ${item.comic.pageCount} 页 · ${PageProgress.percentText(item.percent)}",
+                text = continueMeta(item),
                 style = MaterialTheme.typography.bodySmall,
                 color = palette.muted,
                 maxLines = 1,
@@ -500,6 +510,22 @@ private fun ComicCard(
                 contentDescription = "《${comic.title}》封面",
                 modifier = Modifier.fillMaxSize(),
             )
+            if (comic.isOnline) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(4.dp)
+                        .clip(ComicsShapes.Pill)
+                        .background(Color(0x99000000))
+                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        text = "在线",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                    )
+                }
+            }
             if (item.isStarted) {
                 Box(
                     modifier = Modifier
@@ -583,7 +609,11 @@ private fun ComicCard(
             title = { Text(text = "删除漫画", color = palette.text) },
             text = {
                 Text(
-                    text = "确定删除《${comic.title}》吗？已导入到应用内的漫画文件、阅读进度与书签会一并移除，且无法恢复。",
+                    text = if (comic.isOnline) {
+                        "确定删除《${comic.title}》吗？该在线漫画的阅读进度、书签与已下载的离线章节会一并移除，且无法恢复。图源本身不受影响。"
+                    } else {
+                        "确定删除《${comic.title}》吗？已导入到应用内的漫画文件、阅读进度与书签会一并移除，且无法恢复。"
+                    },
                     color = palette.muted,
                 )
             },
@@ -606,16 +636,43 @@ private fun ComicCard(
     }
 }
 
+private fun continueMeta(item: ShelfComic): String {
+    val chapter = item.progress?.chapterTitle?.takeIf { it.isNotBlank() }
+    if (item.comic.isOnline) {
+        if (chapter != null) {
+            return if (item.comic.pageCount > 0) {
+                "$chapter · 本话共 ${item.comic.pageCount} 页"
+            } else {
+                chapter
+            }
+        }
+        return "在线漫画 · 点击继续阅读"
+    }
+    return "第 ${item.currentPage + 1} / ${item.comic.pageCount} 页 · ${PageProgress.percentText(item.percent)}"
+}
+
 private fun shelfMeta(item: ShelfComic): String = buildString {
     val author = item.comic.author?.takeIf { it.isNotBlank() }
     if (author != null) {
         append(author)
         append(" · ")
     }
-    append("共 ${item.comic.pageCount} 页")
-    if (item.isStarted) {
-        append(" · ")
-        append(PageProgress.percentText(item.percent))
+    if (item.comic.isOnline) {
+        val chapter = item.progress?.chapterTitle?.takeIf { it.isNotBlank() }
+        if (chapter != null) {
+            append(chapter)
+        } else {
+            append("在线漫画")
+        }
+        if (item.comic.pageCount > 0) {
+            append(" · 共 ${item.comic.pageCount} 页")
+        }
+    } else {
+        append("共 ${item.comic.pageCount} 页")
+        if (item.isStarted) {
+            append(" · ")
+            append(PageProgress.percentText(item.percent))
+        }
     }
 }
 
@@ -624,6 +681,7 @@ private fun EmptyShelf(
     modifier: Modifier = Modifier,
     onImportFolder: () -> Unit,
     onImportArchive: () -> Unit,
+    onOpenSources: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
     Column(
@@ -673,9 +731,16 @@ private fun EmptyShelf(
             modifier = Modifier.fillMaxWidth(),
             onClick = onImportArchive,
         )
+        Spacer(modifier = Modifier.height(10.dp))
+        ImportPill(
+            icon = ComicsIconKind.Source,
+            label = "管理在线图源",
+            modifier = Modifier.fillMaxWidth(),
+            onClick = onOpenSources,
+        )
         Spacer(modifier = Modifier.height(14.dp))
         Text(
-            text = "EPUB 仅支持图片型；带密码的压缩包暂不支持",
+            text = "也可以导入自己有权访问的在线图源 JSON 规则，应用不内置任何图源。EPUB 仅支持图片型；带密码的压缩包暂不支持",
             style = MaterialTheme.typography.bodySmall,
             color = palette.muted,
         )
