@@ -180,6 +180,8 @@ object ComicScanner {
                 val pages = cached ?: scanSevenZ(root, comic.format, comic.title).pages
                 SevenZComicSource(root, pages, pickCover(comic.coverKey, pages))
             }
+
+            ComicFormat.ONLINE -> error("在线漫画不支持本地页面来源")
         }
     }
 

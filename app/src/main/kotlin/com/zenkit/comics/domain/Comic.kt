@@ -13,6 +13,7 @@ enum class ComicFormat(val label: String, val randomAccess: Boolean) {
     SEVEN_Z("7Z", false),
     CB7("CB7", false),
     EPUB("EPUB", true),
+    ONLINE("在线", false),
 }
 
 /** 书架排序方式。 */
@@ -35,13 +36,25 @@ data class Comic(
     val pageCount: Int,
     val importedAt: Long,
     val lastReadAt: Long?,
-)
+    /** 在线漫画所属图源 id；本地漫画为 null。 */
+    val sourceId: String? = null,
+    /** 在线漫画的详情页地址；本地漫画为 null。 */
+    val remoteUrl: String? = null,
+    /** 在线漫画封面地址（可空，用于书架与详情展示）；本地漫画为 null。 */
+    val coverUrl: String? = null,
+) {
+    val isOnline: Boolean get() = format == ComicFormat.ONLINE
+}
 
 /** 页级阅读进度（pageIndex 从 0 开始）。 */
 data class ReadingProgress(
     val bookId: Long,
     val pageIndex: Int,
     val updatedAt: Long,
+    /** 在线漫画最近阅读的章节地址。 */
+    val chapterUrl: String? = null,
+    /** 在线漫画最近阅读的章节标题。 */
+    val chapterTitle: String? = null,
 )
 
 /** 页级书签。 */

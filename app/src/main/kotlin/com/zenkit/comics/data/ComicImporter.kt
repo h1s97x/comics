@@ -109,7 +109,7 @@ class ComicImporter(
             ComicFormat.RAR, ComicFormat.CBR -> ComicScanner.scanRar(file, format, fileName)
             ComicFormat.SEVEN_Z, ComicFormat.CB7 -> ComicScanner.scanSevenZ(file, format, fileName)
             ComicFormat.EPUB -> ComicScanner.scanEpub(file, fileName)
-            ComicFormat.DIRECTORY -> null
+            ComicFormat.DIRECTORY, ComicFormat.ONLINE -> null
         }
     } catch (e: ArchiveReadException) {
         throw e

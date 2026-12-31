@@ -14,6 +14,12 @@ interface ComicDao {
     @Query("SELECT * FROM comics WHERE id = :bookId")
     suspend fun getComic(bookId: Long): ComicEntity?
 
+    @Query("SELECT * FROM comics WHERE sourceId = :sourceId AND remoteUrl = :remoteUrl LIMIT 1")
+    suspend fun findOnlineComic(sourceId: String, remoteUrl: String): ComicEntity?
+
+    @Query("UPDATE comics SET pageCount = :pageCount WHERE id = :bookId")
+    suspend fun updatePageCount(bookId: Long, pageCount: Int)
+
     @Insert
     suspend fun insert(comic: ComicEntity): Long
 

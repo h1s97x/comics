@@ -42,11 +42,21 @@ interface ComicRepository {
 
     suspend fun getComic(bookId: Long): Comic?
 
+    suspend fun findOnlineComic(sourceId: String, remoteUrl: String): Comic?
+
     suspend fun getProgress(bookId: Long): ReadingProgress?
 
     suspend fun insertComic(comic: Comic): Long
 
-    suspend fun saveProgress(bookId: Long, pageIndex: Int, now: Long)
+    suspend fun updatePageCount(bookId: Long, pageCount: Int)
+
+    suspend fun saveProgress(
+        bookId: Long,
+        pageIndex: Int,
+        now: Long,
+        chapterUrl: String? = null,
+        chapterTitle: String? = null,
+    )
 
     suspend fun addBookmark(bookId: Long, pageIndex: Int, now: Long): Bookmark
 
@@ -75,6 +85,9 @@ class RoomComicRepository(
 
     override suspend fun getComic(bookId: Long): Comic? = comicDao.getComic(bookId)?.toDomain()
 
+    override suspend fun findOnlineComic(sourceId: String, remoteUrl: String): Comic? =
+        comicDao.findOnlineComic(sourceId, remoteUrl)?.toDomain()
+
     override suspend fun getProgress(bookId: Long): ReadingProgress? =
         progressDao.getProgress(bookId)?.toDomain()
 
@@ -86,13 +99,25 @@ class RoomComicRepository(
         return bookId
     }
 
-    override suspend fun saveProgress(bookId: Long, pageIndex: Int, now: Long) {
+    override suspend fun updatePageCount(bookId: Long, pageCount: Int) {
+        comicDao.updatePageCount(bookId, pageCount.coerceAtLeast(0))
+    }
+
+    override suspend fun saveProgress(
+        bookId: Long,
+        pageIndex: Int,
+        now: Long,
+        chapterUrl: String?,
+        chapterTitle: String?,
+    ) {
         transaction {
             progressDao.upsert(
                 ProgressEntity(
                     bookId = bookId,
                     pageIndex = pageIndex.coerceAtLeast(0),
                     updatedAt = now,
+                    chapterUrl = chapterUrl,
+                    chapterTitle = chapterTitle,
                 ),
             )
             comicDao.updateLastReadAt(bookId, now)
