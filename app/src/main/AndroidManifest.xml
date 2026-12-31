@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 纯本地：不声明任何权限，导入文件夹与压缩包通过系统文件选择器（SAF）授权读取 -->
+    <!--
+        INTERNET 权限仅用于访问用户自行添加的在线图源（搜索、加载封面与漫画图片）。
+        本应用不内置任何图源、不收集也不上传用户数据；本地文件夹与压缩包阅读完全离线，不联网。
+        本地文件通过系统文件选择器（SAF）授权读取，无需存储权限。
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name=".ComicsApplication"
