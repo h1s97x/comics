@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,18 +18,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -38,13 +36,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.source.SourceChapter
 import com.zenkit.comics.domain.source.SourceSearchItem
+import com.zenkit.comics.ui.components.CircleIconButton
 import com.zenkit.comics.ui.components.ComicsIcon
 import com.zenkit.comics.ui.components.ComicsIconKind
+import com.zenkit.comics.ui.components.IconBadge
+import com.zenkit.comics.ui.components.PillActionButton
+import com.zenkit.comics.ui.components.SkeletonBlock
+import com.zenkit.comics.ui.components.StatusPill
 import com.zenkit.comics.ui.theme.ComicsShapes
+import com.zenkit.comics.ui.theme.ComicsSpacing
 import com.zenkit.comics.ui.theme.LocalComicsPalette
 
 @Composable
@@ -74,60 +79,6 @@ fun OnlineSearchScreen(
 }
 
 @Composable
-private fun SearchBackButton(
-    label: String,
-    onClick: () -> Unit,
-) {
-    val palette = LocalComicsPalette.current
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(palette.surface)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        ComicsIcon(kind = ComicsIconKind.Back, contentDescription = label, tint = palette.text, size = 20.dp)
-    }
-}
-
-@Composable
-private fun PillButton(
-    label: String,
-    primary: Boolean,
-    enabled: Boolean = true,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val palette = LocalComicsPalette.current
-    val bg = when {
-        !enabled -> palette.surfaceAlt
-        primary -> palette.accent
-        else -> palette.surface
-    }
-    val fg = when {
-        !enabled -> palette.muted
-        primary -> palette.onAccent
-        else -> palette.text
-    }
-    Box(
-        modifier = modifier
-            .clip(ComicsShapes.Pill)
-            .background(bg)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = fg,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
 private fun RemoteCoverImage(
     viewModel: ComicsViewModel,
     sourceId: String,
@@ -139,7 +90,7 @@ private fun RemoteCoverImage(
     val bitmap by produceState<Bitmap?>(initialValue = null, key1 = sourceId, key2 = url) {
         value = viewModel.remoteCoverBitmap(sourceId, url, 240, 320)
     }
-    Box(modifier.background(palette.surfaceAlt), contentAlignment = Alignment.Center) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         val bmp = bitmap
         if (bmp != null) {
             Image(
@@ -149,11 +100,12 @@ private fun RemoteCoverImage(
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
+            SkeletonBlock(modifier = Modifier.fillMaxSize(), shape = ComicsShapes.Thumb)
             ComicsIcon(
                 kind = ComicsIconKind.Source,
                 contentDescription = null,
-                tint = palette.muted.copy(alpha = 0.5f),
-                size = 26.dp,
+                tint = palette.muted.copy(alpha = 0.55f),
+                size = 24.dp,
             )
         }
     }
@@ -175,11 +127,15 @@ private fun OnlineSearchView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = ComicsSpacing.sm, end = ComicsSpacing.md, top = ComicsSpacing.sm, bottom = ComicsSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SearchBackButton(label = "返回图源", onClick = onBack)
-            Spacer(modifier = Modifier.width(12.dp))
+            CircleIconButton(
+                icon = ComicsIconKind.Back,
+                label = "返回图源",
+                onClick = onBack,
+            )
+            Spacer(modifier = Modifier.width(ComicsSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "在线搜索",
@@ -199,16 +155,17 @@ private fun OnlineSearchView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 4.dp),
+                .padding(horizontal = ComicsSpacing.lg, vertical = ComicsSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(ComicsSpacing.xs),
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .clip(ComicsShapes.Control)
                     .background(palette.surface)
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .border(1.dp, palette.hairline, ComicsShapes.Control)
+                    .padding(horizontal = ComicsSpacing.sm, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ComicsIcon(
@@ -217,7 +174,7 @@ private fun OnlineSearchView(
                     tint = palette.muted,
                     size = 18.dp,
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(ComicsSpacing.xs))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (state.query.isEmpty()) {
                         Text(
@@ -236,9 +193,8 @@ private fun OnlineSearchView(
                     )
                 }
             }
-            PillButton(
+            PillActionButton(
                 label = if (state.searching) "搜索中…" else "搜索",
-                primary = true,
                 enabled = !state.searching,
                 onClick = { viewModel.submitOnlineSearch() },
             )
@@ -248,61 +204,57 @@ private fun OnlineSearchView(
             text = "搜索与加载封面、图片会联网访问该图源；请只搜索你有权访问的内容，并遵守当地法律与站点条款。",
             style = MaterialTheme.typography.bodySmall,
             color = palette.muted,
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = ComicsSpacing.lg, vertical = ComicsSpacing.xxs),
         )
 
         when {
-            state.searching -> Box(
+            state.searching -> SearchResultSkeleton(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = palette.accent)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "正在向图源请求搜索结果…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.muted,
-                    )
-                }
-            }
-            state.error != null -> Box(
+            )
+            state.error != null -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 28.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = state.error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.text,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    PillButton(label = "重试", primary = true, onClick = { viewModel.submitOnlineSearch() })
-                }
+                IconBadge(icon = ComicsIconKind.Close, size = 64.dp, iconSize = 28.dp)
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                Text(
+                    text = state.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.text,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                PillActionButton(label = "重试", onClick = { viewModel.submitOnlineSearch() })
             }
-            state.results.isEmpty() && !state.searched -> Box(
+            state.results.isEmpty() && !state.searched -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center,
+                    .weight(1f)
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
+                IconBadge(icon = ComicsIconKind.Search, size = 64.dp, iconSize = 28.dp)
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
                 Text(
                     text = "输入关键词后点「搜索」，结果会显示在这里。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = palette.muted,
+                    textAlign = TextAlign.Center,
                 )
             }
             else -> LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = ComicsSpacing.lg, end = ComicsSpacing.lg, top = ComicsSpacing.xs, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(ComicsSpacing.sm),
             ) {
                 items(state.results, key = { it.url }) { item ->
                     SearchResultRow(
@@ -316,7 +268,7 @@ private fun OnlineSearchView(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp),
+                            .padding(vertical = ComicsSpacing.xs),
                         contentAlignment = Alignment.Center,
                     ) {
                         when {
@@ -325,7 +277,7 @@ private fun OnlineSearchView(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = palette.muted,
                             )
-                            state.canLoadMore -> PillButton(
+                            state.canLoadMore -> PillActionButton(
                                 label = "加载更多",
                                 primary = false,
                                 onClick = { viewModel.loadMoreOnlineSearch() },
@@ -337,6 +289,41 @@ private fun OnlineSearchView(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchResultSkeleton(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier.padding(horizontal = ComicsSpacing.lg, vertical = ComicsSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(ComicsSpacing.sm),
+    ) {
+        repeat(4) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(ComicsShapes.Panel)
+                    .background(LocalComicsPalette.current.surface)
+                    .border(1.dp, LocalComicsPalette.current.hairline, ComicsShapes.Panel)
+                    .padding(ComicsSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SkeletonBlock(
+                    modifier = Modifier
+                        .width(54.dp)
+                        .aspectRatio(0.72f),
+                    shape = ComicsShapes.Thumb,
+                )
+                Spacer(modifier = Modifier.width(ComicsSpacing.sm))
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth(0.85f).height(14.dp))
+                    SkeletonBlock(modifier = Modifier.fillMaxWidth(0.5f).height(11.dp))
                 }
             }
         }
@@ -356,8 +343,9 @@ private fun SearchResultRow(
             .fillMaxWidth()
             .clip(ComicsShapes.Panel)
             .background(palette.surface)
+            .border(1.dp, palette.hairline, ComicsShapes.Panel)
             .clickable(onClick = onClick)
-            .padding(12.dp),
+            .padding(ComicsSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RemoteCoverImage(
@@ -366,11 +354,11 @@ private fun SearchResultRow(
             url = item.coverUrl,
             contentDescription = null,
             modifier = Modifier
-                .width(54.dp)
+                .width(56.dp)
                 .aspectRatio(0.72f)
-                .clip(ComicsShapes.Cover),
+                .clip(ComicsShapes.Thumb),
         )
-        Spacer(modifier = Modifier.width(12.dp))
+        Spacer(modifier = Modifier.width(ComicsSpacing.sm))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = item.title,
@@ -381,7 +369,7 @@ private fun SearchResultRow(
             )
             val author = item.author?.takeIf { it.isNotBlank() }
             if (author != null) {
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(3.dp))
                 Text(
                     text = author,
                     style = MaterialTheme.typography.bodySmall,
@@ -390,12 +378,11 @@ private fun SearchResultRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "点击查看详情与章节",
-                style = MaterialTheme.typography.bodySmall,
-                color = palette.muted,
-                maxLines = 1,
+            Spacer(modifier = Modifier.height(4.dp))
+            StatusPill(
+                text = "查看详情与章节",
+                foreground = palette.onAccentSoft,
+                background = palette.accentSoft,
             )
         }
     }
@@ -421,11 +408,15 @@ private fun OnlineDetailView(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 10.dp, end = 16.dp, top = 12.dp, bottom = 8.dp),
+                .padding(start = ComicsSpacing.sm, end = ComicsSpacing.md, top = ComicsSpacing.sm, bottom = ComicsSpacing.xs),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SearchBackButton(label = "返回搜索结果", onClick = onBack)
-            Spacer(modifier = Modifier.width(12.dp))
+            CircleIconButton(
+                icon = ComicsIconKind.Back,
+                label = "返回搜索结果",
+                onClick = onBack,
+            )
+            Spacer(modifier = Modifier.width(ComicsSpacing.sm))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = comic?.title?.takeIf { it.isNotBlank() } ?: detail.item.title,
@@ -445,49 +436,49 @@ private fun OnlineDetailView(
         }
 
         when {
-            detail.loading -> Box(
+            detail.loading -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentAlignment = Alignment.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator(color = palette.accent)
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "正在加载详情与章节列表…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.muted,
-                    )
-                }
+                CircularProgressIndicator(color = palette.accent)
+                Spacer(modifier = Modifier.height(ComicsSpacing.sm))
+                Text(
+                    text = "正在加载详情与章节列表…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
             }
-            detail.error != null || comic == null -> Box(
+            detail.error != null || comic == null -> Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = 28.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(horizontal = 32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = detail.error ?: "详情加载失败",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.text,
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    PillButton(
-                        label = "重试",
-                        primary = true,
-                        onClick = { viewModel.openOnlineDetail(detail.item) },
-                    )
-                }
+                IconBadge(icon = ComicsIconKind.Archive, size = 64.dp, iconSize = 28.dp)
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                Text(
+                    text = detail.error ?: "详情加载失败",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.text,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                PillActionButton(
+                    label = "重试",
+                    onClick = { viewModel.openOnlineDetail(detail.item) },
+                )
             }
             else -> LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(start = ComicsSpacing.lg, end = ComicsSpacing.lg, top = ComicsSpacing.xs, bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(ComicsSpacing.xs),
             ) {
                 item(key = "header") {
                     Column(
@@ -495,7 +486,8 @@ private fun OnlineDetailView(
                             .fillMaxWidth()
                             .clip(ComicsShapes.Panel)
                             .background(palette.surface)
-                            .padding(14.dp),
+                            .border(1.dp, palette.hairline, ComicsShapes.Panel)
+                            .padding(ComicsSpacing.md),
                     ) {
                         Row {
                             RemoteCoverImage(
@@ -504,11 +496,11 @@ private fun OnlineDetailView(
                                 url = comic.coverUrl ?: detail.item.coverUrl,
                                 contentDescription = "《${comic.title}》封面",
                                 modifier = Modifier
-                                    .width(92.dp)
+                                    .width(96.dp)
                                     .aspectRatio(0.72f)
                                     .clip(ComicsShapes.Cover),
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(ComicsSpacing.sm))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = comic.title,
@@ -538,17 +530,26 @@ private fun OnlineDetailView(
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "共 ${comic.chapters.size} 章" +
-                                        if (detail.onShelf) " · 已在书架" else "",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (detail.onShelf) palette.accent else palette.muted,
-                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (detail.onShelf) {
+                                        StatusPill(
+                                            text = "已在书架",
+                                            foreground = palette.onSuccessSoft,
+                                            background = palette.successSoft,
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = "共 ${comic.chapters.size} 章",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.muted,
+                                    )
+                                }
                             }
                         }
                         if (!comic.description.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(ComicsSpacing.sm))
                             Text(
                                 text = comic.description,
                                 style = MaterialTheme.typography.bodySmall,
@@ -557,18 +558,17 @@ private fun OnlineDetailView(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PillButton(
+                        Spacer(modifier = Modifier.height(ComicsSpacing.sm))
+                        Row(horizontalArrangement = Arrangement.spacedBy(ComicsSpacing.xs)) {
+                            PillActionButton(
                                 label = if (detail.onShelf) "已在书架" else "加入书架",
                                 primary = false,
                                 enabled = !detail.onShelf,
                                 modifier = Modifier.weight(1f),
                                 onClick = { viewModel.addToShelfFromDetail() },
                             )
-                            PillButton(
+                            PillActionButton(
                                 label = "开始阅读",
-                                primary = true,
                                 enabled = comic.chapters.isNotEmpty(),
                                 modifier = Modifier.weight(1f),
                                 onClick = { comic.chapters.firstOrNull()?.let { viewModel.openOnlineChapter(it.url) } },
@@ -582,7 +582,7 @@ private fun OnlineDetailView(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp),
+                            .padding(top = ComicsSpacing.sm, bottom = ComicsSpacing.xxs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -592,10 +592,10 @@ private fun OnlineDetailView(
                             modifier = Modifier.weight(1f),
                         )
                         if (offlineCount > 0) {
-                            Text(
+                            StatusPill(
                                 text = "已离线 $offlineCount 章",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.accent,
+                                foreground = palette.onSuccessSoft,
+                                background = palette.successSoft,
                             )
                         }
                     }
@@ -639,20 +639,22 @@ private fun DetailChapterRow(
             .fillMaxWidth()
             .clip(ComicsShapes.Control)
             .background(palette.surface)
+            .border(1.dp, palette.hairline, ComicsShapes.Control)
             .clickable(onClick = onOpen)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = ComicsSpacing.xs),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = chapter.title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = palette.text,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 val group = chapter.group?.takeIf { it.isNotBlank() }
                 if (group != null) {
+                    Spacer(modifier = Modifier.height(1.dp))
                     Text(
                         text = group,
                         style = MaterialTheme.typography.bodySmall,
@@ -662,31 +664,46 @@ private fun DetailChapterRow(
                     )
                 }
             }
+            Spacer(modifier = Modifier.width(ComicsSpacing.xs))
             when {
                 download?.running == true -> Text(
                     text = if (download.total > 0) "${download.done}/${download.total}" else "准备中",
                     style = MaterialTheme.typography.labelMedium,
                     color = palette.accent,
-                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
                 offline -> Row(verticalAlignment = Alignment.CenterVertically) {
                     ComicsIcon(
                         kind = ComicsIconKind.Check,
                         contentDescription = null,
-                        tint = palette.accent,
+                        tint = palette.success,
                         size = 14.dp,
                     )
-                    Spacer(modifier = Modifier.width(3.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = "已离线",
                         style = MaterialTheme.typography.labelMedium,
-                        color = palette.accent,
+                        color = palette.success,
                     )
                 }
-                else -> TextButton(onClick = onDownload) {
+                else -> Row(
+                    modifier = Modifier
+                        .clip(ComicsShapes.Pill)
+                        .background(palette.accentSoft)
+                        .clickable(onClick = onDownload)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ComicsIcon(
+                        kind = ComicsIconKind.Download,
+                        contentDescription = null,
+                        tint = palette.onAccentSoft,
+                        size = 13.dp,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = if (download?.error != null) "重试" else "下载",
-                        color = palette.accent,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.onAccentSoft,
                     )
                 }
             }
