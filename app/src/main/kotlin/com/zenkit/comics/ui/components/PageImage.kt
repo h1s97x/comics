@@ -61,12 +61,14 @@ fun ComicCoverImage(
     comic: Comic,
     contentDescription: String?,
     modifier: Modifier = Modifier,
+    cacheVersion: Int = 0,
 ) {
     val palette = LocalComicsPalette.current
     val bitmap by produceState<Bitmap?>(
         initialValue = null,
         key1 = comic.id,
         key2 = comic.coverKey ?: comic.coverUrl,
+        key3 = cacheVersion,
     ) {
         value = viewModel.coverBitmap(comic, COVER_REQ_WIDTH, COVER_REQ_HEIGHT)
     }

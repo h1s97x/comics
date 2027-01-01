@@ -21,7 +21,10 @@ class PageBitmapCache(maxBytes: Int) {
     }
 
     fun evictBook(bookId: Long) {
-        val prefix = "$bookId:"
+        evictPrefix("$bookId:")
+    }
+
+    fun evictPrefix(prefix: String) {
         for (key in lru.snapshot().keys) {
             if (key.startsWith(prefix)) lru.remove(key)
         }
@@ -118,5 +121,10 @@ class PageImageLoader(
 
     fun evictBook(bookId: Long) {
         cache.evictBook(bookId)
+    }
+
+    /** 只清除某本漫画的封面内存缓存（书架「刷新封面」时使用，不动已读页面）。 */
+    fun evictCover(bookId: Long) {
+        cache.evictPrefix("$bookId:cover:")
     }
 }

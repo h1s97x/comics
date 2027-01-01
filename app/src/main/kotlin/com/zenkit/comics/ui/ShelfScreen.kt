@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
@@ -52,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.AppSettings
 import com.zenkit.comics.domain.PageProgress
 import com.zenkit.comics.domain.ShelfComic
+import com.zenkit.comics.domain.ShelfFilter
 import com.zenkit.comics.domain.ShelfSort
 import com.zenkit.comics.domain.ShelfSorter
 import com.zenkit.comics.domain.ThemeMode
@@ -179,6 +182,11 @@ fun ShelfScreen(
                     onQueryChange = { viewModel.setSearchQuery(it) },
                     modifier = Modifier.padding(horizontal = ComicsSpacing.lg, vertical = 6.dp),
                 )
+                FilterRow(
+                    state = state,
+                    onSelect = { viewModel.setShelfFilter(it) },
+                    modifier = Modifier.padding(start = ComicsSpacing.lg, end = ComicsSpacing.lg, bottom = 4.dp),
+                )
             }
 
             if (!state.loaded) {
@@ -186,12 +194,18 @@ fun ShelfScreen(
             } else if (state.totalCount == 0) {
                 EmptyShelf(
                     modifier = Modifier.weight(1f),
+                    sourceCount = state.sourceCount,
                     onImportFolder = onImportFolder,
                     onImportArchive = onImportArchive,
                     onOpenSources = onOpenSources,
                 )
             } else if (state.comics.isEmpty()) {
-                NoMatches(modifier = Modifier.weight(1f))
+                NoMatches(
+                    query = state.query,
+                    filter = state.filter,
+                    onClear = { viewModel.clearShelfFilters() },
+                    modifier = Modifier.weight(1f),
+                )
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -207,11 +221,12 @@ fun ShelfScreen(
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                     verticalArrangement = Arrangement.spacedBy(18.dp),
                 ) {
-                    if (continueReading != null && state.query.isBlank()) {
+                    if (continueReading != null && state.query.isBlank() && state.filter == ShelfFilter.ALL) {
                         item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
                             ContinueReadingCard(
                                 viewModel = viewModel,
                                 item = continueReading,
+                                coverVersion = state.coverVersion,
                                 onClick = { viewModel.openReader(continueReading.comic.id) },
                             )
                         }
@@ -244,7 +259,11 @@ fun ShelfScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = if (state.query.isBlank()) "全部漫画" else "搜索结果",
+                                text = when {
+                                    state.query.isNotBlank() -> "搜索结果"
+                                    state.filter != ShelfFilter.ALL -> state.filter.label
+                                    else -> "全部漫画"
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = palette.text,
                                 modifier = Modifier.weight(1f),
@@ -260,6 +279,7 @@ fun ShelfScreen(
                         ComicCard(
                             viewModel = viewModel,
                             item = item,
+                            coverVersion = state.coverVersion,
                             onOpen = { viewModel.openReader(item.comic.id) },
                         )
                     }
@@ -417,8 +437,71 @@ private fun SearchField(
 }
 
 @Composable
-private fun NoMatches(modifier: Modifier = Modifier) {
+private fun FilterRow(
+    state: ShelfUiState,
+    onSelect: (ShelfFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val palette = LocalComicsPalette.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ShelfFilter.entries.forEach { filter ->
+            val count = when (filter) {
+                ShelfFilter.ALL -> state.totalCount
+                ShelfFilter.LOCAL -> state.localCount
+                ShelfFilter.ONLINE -> state.onlineCount
+                ShelfFilter.STARTED -> state.startedCount
+                ShelfFilter.UNREAD -> state.unreadCount
+            }
+            val selected = filter == state.filter
+            Row(
+                modifier = Modifier
+                    .clip(ComicsShapes.Pill)
+                    .background(if (selected) palette.accent else palette.surface)
+                    .border(1.dp, if (selected) palette.accent else palette.hairline, ComicsShapes.Pill)
+                    .clickable { onSelect(filter) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = filter.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) palette.onAccent else palette.text,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = count.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (selected) palette.onAccent.copy(alpha = 0.82f) else palette.muted,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoMatches(
+    query: String,
+    filter: ShelfFilter,
+    onClear: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val palette = LocalComicsPalette.current
+    val title = when {
+        query.isNotBlank() && filter != ShelfFilter.ALL -> "没有符合的漫画"
+        query.isNotBlank() -> "没有找到匹配的漫画"
+        else -> "「${filter.label}」分组里还没有漫画"
+    }
+    val hint = when {
+        query.isNotBlank() && filter != ShelfFilter.ALL -> "当前同时启用了搜索关键字和「${filter.label}」筛选，可清除后查看全部。"
+        query.isNotBlank() -> "换个关键词试试，或清空搜索框显示全部。"
+        else -> "换一个分组看看，或清除筛选显示全部漫画。"
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -429,15 +512,23 @@ private fun NoMatches(modifier: Modifier = Modifier) {
         IconBadge(icon = ComicsIconKind.Search, size = 64.dp, iconSize = 28.dp)
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "没有找到匹配的漫画",
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             color = palette.text,
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "换个关键词试试，或清空搜索框显示全部。",
+            text = hint,
             style = MaterialTheme.typography.bodyMedium,
             color = palette.muted,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(18.dp))
+        PillActionButton(
+            label = "清除搜索和筛选",
+            icon = ComicsIconKind.Close,
+            primary = false,
+            onClick = onClear,
         )
     }
 }
@@ -475,6 +566,7 @@ private fun ImportPill(
 private fun ContinueReadingCard(
     viewModel: ComicsViewModel,
     item: ShelfComic,
+    coverVersion: Int,
     onClick: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
@@ -499,6 +591,7 @@ private fun ContinueReadingCard(
                 viewModel = viewModel,
                 comic = item.comic,
                 contentDescription = null,
+                cacheVersion = coverVersion,
                 modifier = Modifier
                     .width(62.dp)
                     .aspectRatio(0.72f)
@@ -560,6 +653,7 @@ private fun ContinueReadingCard(
 private fun ComicCard(
     viewModel: ComicsViewModel,
     item: ShelfComic,
+    coverVersion: Int,
     onOpen: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
@@ -586,6 +680,7 @@ private fun ComicCard(
                 viewModel = viewModel,
                 comic = comic,
                 contentDescription = "《${comic.title}》封面",
+                cacheVersion = coverVersion,
                 modifier = Modifier.fillMaxSize(),
             )
             StatusPill(
@@ -637,6 +732,21 @@ private fun ComicCard(
                     onDismissRequest = { menu = false },
                     containerColor = palette.surface,
                 ) {
+                    DropdownMenuItem(
+                        text = { Text(text = "刷新封面", color = palette.text) },
+                        leadingIcon = {
+                            ComicsIcon(
+                                kind = ComicsIconKind.Refresh,
+                                contentDescription = null,
+                                tint = palette.accent,
+                                size = 18.dp,
+                            )
+                        },
+                        onClick = {
+                            menu = false
+                            viewModel.refreshCover(comic)
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(text = "删除漫画", color = palette.danger) },
                         leadingIcon = {
@@ -750,11 +860,17 @@ private fun shelfMeta(item: ShelfComic): String = buildString {
 @Composable
 private fun EmptyShelf(
     modifier: Modifier = Modifier,
+    sourceCount: Int,
     onImportFolder: () -> Unit,
     onImportArchive: () -> Unit,
     onOpenSources: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
+    val guide = if (sourceCount > 0) {
+        "已导入 $sourceCount 个在线图源。点右上角图源图标或下方「在线图源」即可搜索并加入书架；也可以导入本地漫画文件夹或压缩包。"
+    } else {
+        "还没有在线图源。先导入一本本地漫画（文件夹或 ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB 压缩包）即可离线阅读；想看在线的，请到「在线图源」导入你自己有权访问的规则 JSON。"
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -762,7 +878,7 @@ private fun EmptyShelf(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        IconBadge(icon = ComicsIconKind.Archive)
+        IconBadge(icon = if (sourceCount > 0) ComicsIconKind.Source else ComicsIconKind.Archive)
         Spacer(modifier = Modifier.height(18.dp))
         Text(
             text = "书架还是空的",
@@ -771,7 +887,7 @@ private fun EmptyShelf(
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "从系统文件选择器导入一本漫画文件夹，或选择 ZIP / CBZ / RAR / CBR / 7Z / CB7 / EPUB 压缩包。文件会复制到应用私有目录，离线即可阅读。",
+            text = guide,
             style = MaterialTheme.typography.bodyMedium,
             color = palette.muted,
             textAlign = TextAlign.Center,
@@ -796,7 +912,7 @@ private fun EmptyShelf(
                 onClick = onImportArchive,
             )
             PillActionButton(
-                label = "在线图源",
+                label = if (sourceCount > 0) "去图源搜索" else "导入图源",
                 icon = ComicsIconKind.Source,
                 primary = false,
                 modifier = Modifier.weight(1f),
@@ -805,7 +921,7 @@ private fun EmptyShelf(
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "也可以导入自己有权访问的在线图源 JSON 规则，应用不内置任何图源。EPUB 仅支持图片型；带密码的压缩包暂不支持",
+            text = "本地文件会复制到应用私有目录，离线即可阅读。应用不内置任何图源；EPUB 仅支持图片型；带密码的压缩包暂不支持。",
             style = MaterialTheme.typography.bodySmall,
             color = palette.muted,
             textAlign = TextAlign.Center,

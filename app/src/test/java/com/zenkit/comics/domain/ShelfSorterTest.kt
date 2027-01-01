@@ -117,4 +117,32 @@ class ShelfSorterTest {
     fun `search without matches returns empty`() {
         assertTrue(ShelfSorter.search(items, "不存在的关键字").isEmpty())
     }
+
+    @Test
+    fun `filter all keeps every item`() {
+        assertEquals(items, ShelfSorter.filter(items, ShelfFilter.ALL))
+    }
+
+    @Test
+    fun `filter local and online split by source`() {
+        val online = item(id = 4, title = "online", importedAt = 400).let { base ->
+            base.copy(
+                comic = base.comic.copy(
+                    format = ComicFormat.ONLINE,
+                    sourceId = "src",
+                    remoteUrl = "https://example.com/comic/4",
+                ),
+            )
+        }
+        val mixed = items + online
+
+        assertEquals(listOf(1L, 2L, 3L), ShelfSorter.filter(mixed, ShelfFilter.LOCAL).map { it.comic.id })
+        assertEquals(listOf(4L), ShelfSorter.filter(mixed, ShelfFilter.ONLINE).map { it.comic.id })
+    }
+
+    @Test
+    fun `filter started and unread split by reading progress`() {
+        assertEquals(listOf(1L, 3L), ShelfSorter.filter(items, ShelfFilter.STARTED).map { it.comic.id })
+        assertEquals(listOf(2L), ShelfSorter.filter(items, ShelfFilter.UNREAD).map { it.comic.id })
+    }
 }

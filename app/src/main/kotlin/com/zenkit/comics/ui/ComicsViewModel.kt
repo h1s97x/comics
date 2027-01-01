@@ -24,6 +24,7 @@ import com.zenkit.comics.domain.ComicFormat
 import com.zenkit.comics.domain.PageSize
 import com.zenkit.comics.domain.ReaderSettings
 import com.zenkit.comics.domain.ShelfComic
+import com.zenkit.comics.domain.ShelfFilter
 import com.zenkit.comics.domain.ShelfSort
 import com.zenkit.comics.domain.ShelfSorter
 import com.zenkit.comics.domain.Spread
@@ -67,8 +68,16 @@ data class ShelfUiState(
     val importing: Boolean = false,
     val message: String? = null,
     val query: String = "",
+    val filter: ShelfFilter = ShelfFilter.ALL,
     val totalCount: Int = 0,
     val onlineCount: Int = 0,
+    val localCount: Int = 0,
+    val startedCount: Int = 0,
+    val unreadCount: Int = 0,
+    /** 已导入的图源数量（含未启用），用于空书架时给出下一步引导。 */
+    val sourceCount: Int = 0,
+    /** 封面刷新计数：变化时触发书架封面重新加载。 */
+    val coverVersion: Int = 0,
 )
 
 /** 应用内一级页面路由：书架、图源管理、某图源的在线搜索（含详情）。 */
@@ -178,6 +187,7 @@ private data class ShelfQuery(
     val comics: List<ShelfComic>,
     val settings: AppSettings,
     val query: String,
+    val filter: ShelfFilter,
 )
 
 class ComicsViewModel(
@@ -198,6 +208,7 @@ class ComicsViewModel(
     val shelf: StateFlow<ShelfUiState> = _shelf.asStateFlow()
 
     private val searchQuery = MutableStateFlow("")
+    private val shelfFilter = MutableStateFlow(ShelfFilter.ALL)
 
     private val _openBookId = MutableStateFlow<Long?>(null)
     val openBookId: StateFlow<Long?> = _openBookId.asStateFlow()
@@ -239,18 +250,30 @@ class ComicsViewModel(
             }
         }
         viewModelScope.launch {
-            combine(repository.observeShelf(), settingsStore.settings, searchQuery) { comics, snapshot, query ->
-                ShelfQuery(comics, snapshot, query)
+            combine(
+                repository.observeShelf(),
+                settingsStore.settings,
+                searchQuery,
+                shelfFilter,
+            ) { comics, snapshot, query, filter ->
+                ShelfQuery(comics, snapshot, query, filter)
             }.collect { shelfQuery ->
                 val sorted = ShelfSorter.sort(shelfQuery.comics, shelfQuery.settings.shelfSort)
-                val filtered = ShelfSorter.search(sorted, shelfQuery.query)
+                val searched = ShelfSorter.search(sorted, shelfQuery.query)
+                val visible = ShelfSorter.filter(searched, shelfQuery.filter)
+                val started = sorted.count { item -> item.isStarted }
+                val online = sorted.count { item -> item.comic.isOnline }
                 _shelf.update {
                     it.copy(
-                        comics = filtered,
+                        comics = visible,
                         loaded = true,
                         query = shelfQuery.query,
+                        filter = shelfQuery.filter,
                         totalCount = sorted.size,
-                        onlineCount = sorted.count { item -> item.comic.isOnline },
+                        onlineCount = online,
+                        localCount = sorted.size - online,
+                        startedCount = started,
+                        unreadCount = sorted.size - started,
                     )
                 }
             }
@@ -258,6 +281,7 @@ class ComicsViewModel(
         viewModelScope.launch {
             sourceRepository.observeSources().collect { list ->
                 _sources.update { it.copy(sources = list, loaded = true) }
+                _shelf.update { it.copy(sourceCount = list.size) }
             }
         }
         savedStateHandle.get<Long>(KEY_OPEN_BOOK)?.let { bookId ->
@@ -275,6 +299,27 @@ class ComicsViewModel(
 
     fun setSearchQuery(query: String) {
         searchQuery.value = query
+    }
+
+    fun setShelfFilter(filter: ShelfFilter) {
+        shelfFilter.value = filter
+    }
+
+    /** 清空搜索关键字与分组筛选，回到完整书架。 */
+    fun clearShelfFilters() {
+        searchQuery.value = ""
+        shelfFilter.value = ShelfFilter.ALL
+    }
+
+    /** 刷新某本漫画的封面：清掉封面内存缓存并通知书架重新加载。 */
+    fun refreshCover(comic: Comic) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                imageLoader.evictCover(comic.id)
+            }
+            _shelf.update { it.copy(coverVersion = it.coverVersion + 1) }
+            showMessage("已刷新《${comic.title}》的封面")
+        }
     }
 
     fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {

@@ -37,6 +37,15 @@ object ShelfSorter {
         }
     }
 
+    /** 按分组筛选书架：来源（本地 / 在线）或阅读状态（在读 / 未读）。 */
+    fun filter(items: List<ShelfComic>, filter: ShelfFilter): List<ShelfComic> = when (filter) {
+        ShelfFilter.ALL -> items
+        ShelfFilter.LOCAL -> items.filter { !it.comic.isOnline }
+        ShelfFilter.ONLINE -> items.filter { it.comic.isOnline }
+        ShelfFilter.STARTED -> items.filter { it.isStarted }
+        ShelfFilter.UNREAD -> items.filter { !it.isStarted }
+    }
+
     /** 最近读过的一本，作为书架顶部「继续阅读」入口；没有阅读记录时返回 null。 */
     fun recentlyRead(items: List<ShelfComic>): ShelfComic? = items
         .filter { it.lastReadAt != null }

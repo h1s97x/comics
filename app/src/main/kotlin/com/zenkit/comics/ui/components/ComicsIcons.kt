@@ -358,6 +358,27 @@ enum class ComicsIconKind(val vector: ImageVector) {
             }
         },
     ),
+    Refresh(
+        buildIcon("Refresh") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(17.65f, 6.35f)
+                curveTo(16.2f, 4.9f, 14.21f, 4f, 12f, 4f)
+                curveTo(7.58f, 4f, 4.01f, 7.58f, 4f, 12f)
+                curveTo(3.99f, 16.42f, 7.57f, 20f, 12f, 20f)
+                curveTo(15.73f, 20f, 18.84f, 17.45f, 19.73f, 14f)
+                horizontalLineToRelative(-2.08f)
+                curveToRelative(-0.82f, 2.33f, -3.04f, 4f, -5.65f, 4f)
+                curveToRelative(-3.31f, 0f, -6f, -2.69f, -6f, -6f)
+                reflectiveCurveToRelative(2.69f, -6f, 6f, -6f)
+                curveToRelative(1.66f, 0f, 3.14f, 0.69f, 4.22f, 1.78f)
+                lineTo(13f, 11f)
+                horizontalLineToRelative(7f)
+                verticalLineTo(4f)
+                lineToRelative(-2.35f, 2.35f)
+                close()
+            }
+        },
+    ),
 }
 
 private fun buildIcon(name: String, block: ImageVector.Builder.() -> Unit): ImageVector =
