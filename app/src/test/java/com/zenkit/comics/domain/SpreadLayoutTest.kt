@@ -88,6 +88,27 @@ class SpreadLayoutTest {
     }
 
     @Test
+    fun `wide page detection uses the 1_15 threshold`() {
+        // 刚好达到阈值算宽图；略低于阈值的竖版页不算。
+        assertTrue(PageSize(1150, 1000).isWide)
+        assertTrue(!PageSize(1149, 1000).isWide)
+        assertTrue(!PageSize(1000, 1000).isWide)
+    }
+
+    @Test
+    fun `slightly wide spread page stays alone in double mode`() {
+        val barelyWide = PageSize(1160, 1000)
+        val sizes = listOf(portrait(), barelyWide, portrait(), portrait())
+
+        val spreads = SpreadLayout.build(4, sizes, ReadingMode.DOUBLE)
+
+        assertEquals(
+            listOf(Spread(listOf(0)), Spread(listOf(1)), Spread(listOf(2, 3))),
+            spreads,
+        )
+    }
+
+    @Test
     fun `cover alone keeps the first page on its own spread`() {
         val sizes = List(5) { portrait() }
 

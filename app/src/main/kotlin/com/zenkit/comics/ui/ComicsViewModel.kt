@@ -697,6 +697,7 @@ class ComicsViewModel(
                     reqW = reqW,
                     reqH = reqH,
                     materialize = src.materializeOnOpen,
+                    crop = _settings.value.reader.cropMargins,
                 ) { src.openPage(pageIndex) }
             }.getOrNull()
         } ?: return null
@@ -716,7 +717,14 @@ class ComicsViewModel(
         try {
             val loaded = withContext(Dispatchers.IO) {
                 val bytes = onlineCache.loadImage(bookId, image)
-                imageLoader.loadPage(bookId, pageIndex, reqW, reqH, materialize = true) {
+                imageLoader.loadPage(
+                    bookId = bookId,
+                    pageIndex = pageIndex,
+                    reqW = reqW,
+                    reqH = reqH,
+                    materialize = true,
+                    crop = _settings.value.reader.cropMargins,
+                ) {
                     ByteArrayInputStream(bytes)
                 }
             }

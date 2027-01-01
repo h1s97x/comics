@@ -40,6 +40,10 @@ data class ReaderSettings(
     val brightness: Float = 1f,
     /** 阅读时用音量键翻页（音量上 = 上一页，音量下 = 下一页）。 */
     val volumeKeys: Boolean = false,
+    /** 页面手动旋转角度（对所有页面生效）。 */
+    val pageRotation: PageRotation = PageRotation.NONE,
+    /** 自动裁去页面四周纯色留白（白边 / 黑边）。 */
+    val cropMargins: Boolean = false,
 ) {
     companion object {
         const val MIN_BRIGHTNESS = 0.2f

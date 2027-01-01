@@ -76,6 +76,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.zenkit.comics.domain.Bookmark
 import com.zenkit.comics.domain.PageProgress
+import com.zenkit.comics.domain.PageRotation
 import com.zenkit.comics.domain.ReaderBackground
 import com.zenkit.comics.domain.ReaderSettings
 import com.zenkit.comics.domain.ReadingDirection
@@ -412,6 +413,8 @@ private fun PagedReader(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight(),
+                        pageRotation = settings.pageRotation,
+                        cropMargins = settings.cropMargins,
                     )
                 }
             }
@@ -492,6 +495,8 @@ private fun ScrollReader(
                 errorMessage = state.pageErrors[index],
                 retryKey = state.pageRetries[index] ?: 0,
                 onRetry = { viewModel.retryPage(index) },
+                pageRotation = settings.pageRotation,
+                cropMargins = settings.cropMargins,
             )
         }
     }
@@ -1222,6 +1227,24 @@ private fun BoxScope.ReaderSettingsSheet(
                     }
                 }
                 Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                GroupLabel("页面旋转")
+                SectionCard {
+                    PageRotation.entries.forEach { rotation ->
+                        OptionRow(
+                            label = rotation.label,
+                            selected = rotation == settings.pageRotation,
+                            onClick = { onUpdate { it.copy(pageRotation = rotation) } },
+                            modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                }
+                Text(
+                    text = "对所有页面生效；横版扫图或装订方向不对时使用。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    modifier = Modifier.padding(start = ComicsSpacing.xxs, top = ComicsSpacing.xs),
+                )
+                Spacer(modifier = Modifier.height(ComicsSpacing.md))
                 GroupLabel("阅读辅助")
                 SectionCard {
                     ToggleRow(
@@ -1241,6 +1264,18 @@ private fun BoxScope.ReaderSettingsSheet(
                         subtitle = "音量下 = 下一页，音量上 = 上一页",
                         checked = settings.volumeKeys,
                         onCheckedChange = { keys -> onUpdate { it.copy(volumeKeys = keys) } },
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(palette.hairline),
+                    )
+                    ToggleRow(
+                        title = "裁去白边",
+                        subtitle = "自动裁掉页面四周的纯色留白（白边 / 黑边），只对四角同色的页面生效",
+                        checked = settings.cropMargins,
+                        onCheckedChange = { crop -> onUpdate { it.copy(cropMargins = crop) } },
                     )
                 }
                 Spacer(modifier = Modifier.height(ComicsSpacing.md))

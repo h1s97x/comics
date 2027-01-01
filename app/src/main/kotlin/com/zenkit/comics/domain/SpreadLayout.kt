@@ -1,7 +1,10 @@
 package com.zenkit.comics.domain
 
+/** 跨页（宽图）判定：宽高比达到该阈值时视为跨页图，双页拼合时独占整行。 */
+const val WIDE_PAGE_RATIO = 1.15f
+
 data class PageSize(val width: Int, val height: Int) {
-    val isWide: Boolean get() = width > 0 && height > 0 && width > height
+    val isWide: Boolean get() = width > 0 && height > 0 && width >= height * WIDE_PAGE_RATIO
 }
 
 /** 一个展示单元：单页或双页拼合，pages 按阅读顺序排列。 */

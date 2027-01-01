@@ -26,5 +26,7 @@ class ReaderSettingsTest {
         assertEquals(ReadingMode.SINGLE, settings.readingMode)
         assertTrue(settings.keepScreenOn)
         assertTrue(settings.webtoonGap)
+        assertEquals(PageRotation.NONE, settings.pageRotation)
+        assertFalse(settings.cropMargins)
     }
 }

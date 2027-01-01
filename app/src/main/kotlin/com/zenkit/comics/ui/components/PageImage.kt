@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -39,9 +40,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.Comic
+import com.zenkit.comics.domain.PageRotation
 import com.zenkit.comics.ui.ComicsViewModel
 import com.zenkit.comics.ui.theme.LocalComicsPalette
 
@@ -110,10 +113,13 @@ fun ZoomablePage(
     errorMessage: String? = null,
     retryKey: Int = 0,
     onRetry: () -> Unit = {},
+    pageRotation: PageRotation = PageRotation.NONE,
+    cropMargins: Boolean = false,
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, reqH, retryKey) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, reqH, retryKey, cropMargins) {
         value = viewModel.pageBitmap(pageIndex, reqW, reqH)
     }
+    val density = LocalDensity.current
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
     var offset by remember(pageIndex) { mutableStateOf(Offset.Zero) }
     var viewWidth by remember { mutableStateOf(1) }
@@ -176,13 +182,22 @@ fun ZoomablePage(
     ) {
         val bmp = bitmap
         if (bmp != null) {
+            // 旋转 90° / 270° 时先交换图片框的宽高再旋转，旋转后的画面仍贴合屏幕区域而不是被裁切。
+            val imageSize = if (pageRotation.swapsAxes) {
+                Modifier.size(
+                    width = with(density) { viewHeight.toDp() },
+                    height = with(density) { viewWidth.toDp() },
+                )
+            } else {
+                Modifier.fillMaxSize()
+            }
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = "第 ${pageIndex + 1} 页",
                 contentScale = ContentScale.Fit,
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = imageSize
                     .graphicsLayer {
+                        rotationZ = pageRotation.degrees.toFloat()
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x
@@ -214,8 +229,10 @@ fun WebtoonPage(
     errorMessage: String? = null,
     retryKey: Int = 0,
     onRetry: () -> Unit = {},
+    pageRotation: PageRotation = PageRotation.NONE,
+    cropMargins: Boolean = false,
 ) {
-    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, retryKey) {
+    val bitmap by produceState<Bitmap?>(initialValue = null, pageIndex, reqW, retryKey, cropMargins) {
         value = viewModel.pageBitmap(pageIndex, reqW, 0)
     }
     var scale by remember(pageIndex) { mutableFloatStateOf(1f) }
@@ -225,11 +242,13 @@ fun WebtoonPage(
     val zoomed = scale > 1.01f
     val zoomedState = rememberUpdatedState(zoomed)
     LaunchedEffect(zoomed) { onZoomChanged(zoomed) }
+    val baseAspect = aspectRatio.coerceIn(0.05f, 6f)
+    val displayAspect = if (pageRotation.swapsAxes) (1f / baseAspect).coerceIn(0.05f, 6f) else baseAspect
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(aspectRatio.coerceIn(0.05f, 6f))
+            .aspectRatio(displayAspect)
             .background(background)
             .clipToBounds()
             .onSizeChanged {
@@ -272,13 +291,18 @@ fun WebtoonPage(
     ) {
         val bmp = bitmap
         if (bmp != null) {
+            val imageModifier = if (pageRotation.swapsAxes) {
+                Modifier.size(width = maxHeight, height = maxWidth)
+            } else {
+                Modifier.fillMaxSize()
+            }
             Image(
                 bitmap = bmp.asImageBitmap(),
                 contentDescription = "第 ${pageIndex + 1} 页",
                 contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .fillMaxSize()
+                modifier = imageModifier
                     .graphicsLayer {
+                        rotationZ = pageRotation.degrees.toFloat()
                         scaleX = scale
                         scaleY = scale
                         translationX = offset.x

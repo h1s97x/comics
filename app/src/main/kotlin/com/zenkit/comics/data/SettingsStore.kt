@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.zenkit.comics.domain.AppSettings
+import com.zenkit.comics.domain.PageRotation
 import com.zenkit.comics.domain.ReaderBackground
 import com.zenkit.comics.domain.ReaderSettings
 import com.zenkit.comics.domain.ReadingDirection
@@ -53,6 +54,8 @@ class SettingsStore(
             prefs[KEY_DOUBLE_PAGE_COVER] = next.doublePageCover
             prefs[KEY_BRIGHTNESS] = ReaderSettings.clampBrightness(next.brightness)
             prefs[KEY_VOLUME_KEYS] = next.volumeKeys
+            prefs[KEY_PAGE_ROTATION] = next.pageRotation.name
+            prefs[KEY_CROP_MARGINS] = next.cropMargins
         }
     }
 
@@ -68,6 +71,8 @@ class SettingsStore(
             doublePageCover = prefs[KEY_DOUBLE_PAGE_COVER] ?: false,
             brightness = ReaderSettings.clampBrightness(prefs[KEY_BRIGHTNESS] ?: 1f),
             volumeKeys = prefs[KEY_VOLUME_KEYS] ?: false,
+            pageRotation = enumOrDefault(prefs[KEY_PAGE_ROTATION], PageRotation.NONE),
+            cropMargins = prefs[KEY_CROP_MARGINS] ?: false,
         ),
     )
 
@@ -85,5 +90,7 @@ class SettingsStore(
         val KEY_DOUBLE_PAGE_COVER = booleanPreferencesKey("double_page_cover")
         val KEY_BRIGHTNESS = floatPreferencesKey("brightness")
         val KEY_VOLUME_KEYS = booleanPreferencesKey("volume_keys")
+        val KEY_PAGE_ROTATION = stringPreferencesKey("page_rotation")
+        val KEY_CROP_MARGINS = booleanPreferencesKey("crop_margins")
     }
 }

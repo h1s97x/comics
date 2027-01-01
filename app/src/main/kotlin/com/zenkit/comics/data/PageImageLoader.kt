@@ -47,6 +47,7 @@ class PageImageLoader(
     /**
      * @param materialize 来源每次 open 都会整条解压（RAR / 7Z）时传 true：只读一次整页字节再解码，
      * 避免"读边界 + 解码"两次解压。
+     * @param crop 是否在解码后自动裁去页面四周纯色留白；缓存键包含该开关，切换设置不会读到旧图。
      */
     fun loadPage(
         bookId: Long,
@@ -54,9 +55,10 @@ class PageImageLoader(
         reqW: Int,
         reqH: Int,
         materialize: Boolean = false,
+        crop: Boolean = false,
         open: () -> InputStream,
     ): LoadedPage? {
-        val key = "$bookId:page:$pageIndex:$reqW:$reqH"
+        val key = "$bookId:page:$pageIndex:$reqW:$reqH:${if (crop) "c" else "n"}"
         cache.get(key)?.let { return LoadedPage(it) }
         val decoded = if (materialize) {
             val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return null
@@ -64,8 +66,13 @@ class PageImageLoader(
         } else {
             BitmapDecoding.decodeSampledWithSize(open, reqW, reqH)
         } ?: return null
-        cache.put(key, decoded.bitmap)
-        return LoadedPage(decoded.bitmap, decoded.size)
+        val bitmap = if (crop) {
+            BitmapCropping.crop(decoded.bitmap)?.also { runCatching { decoded.bitmap.recycle() } } ?: decoded.bitmap
+        } else {
+            decoded.bitmap
+        }
+        cache.put(key, bitmap)
+        return LoadedPage(bitmap, decoded.size)
     }
 
     fun loadCover(book: Comic, reqW: Int, reqH: Int, sourceFactory: (Comic) -> ComicPageSource): Bitmap? {
