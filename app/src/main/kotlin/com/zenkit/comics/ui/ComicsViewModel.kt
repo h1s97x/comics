@@ -26,6 +26,7 @@ import com.zenkit.comics.domain.Comic
 import com.zenkit.comics.domain.ComicFormat
 import com.zenkit.comics.domain.LayoutPolicy
 import com.zenkit.comics.domain.PageSize
+import com.zenkit.comics.domain.PreloadTarget
 import com.zenkit.comics.domain.ReaderSettings
 import com.zenkit.comics.domain.ReadingMode
 import com.zenkit.comics.domain.ShelfComic
@@ -320,11 +321,11 @@ class ComicsViewModel(
         shelfFilter.value = ShelfFilter.ALL
     }
 
-    /** 刷新某本漫画的封面：清掉封面内存缓存并通知书架重新加载。 */
+    /** 刷新某本漫画的封面：清掉封面内存缓存与磁盘缩略图并通知书架重新加载。 */
     fun refreshCover(comic: Comic) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
-                imageLoader.evictCover(comic.id)
+                imageLoader.evictCover(comic)
             }
             _shelf.update { it.copy(coverVersion = it.coverVersion + 1) }
             showMessage("已刷新《${comic.title}》的封面")
@@ -775,6 +776,7 @@ class ComicsViewModel(
             }
                 .onSuccess {
                     imageLoader.evictBook(comic.id)
+                    imageLoader.evictCover(comic)
                     showMessage("已删除《${comic.title}》")
                 }
                 .onFailure { showMessage("删除失败：${it.message ?: "未知错误"}") }
@@ -918,23 +920,30 @@ class ComicsViewModel(
         }.getOrNull()
     }
 
-    /** 预加载当前页附近的页面到位图缓存；重复调用会取消上一次预取任务。在线页最多 3 路并行。 */
-    fun preloadPages(indices: List<Int>, reqW: Int, reqH: Int) {
+    /**
+     * 预加载当前页附近的页面到位图缓存；重复调用会取消上一次预取任务。
+     * 解码宽度按目标是否属于双页单元取半屏或整屏，避免预取尺寸与展示尺寸不一致导致重复解码。
+     * 在线页最多 3 路并行。
+     */
+    fun preloadPages(targets: List<PreloadTarget>, fullWidth: Int, fullHeight: Int) {
         val state = _reader.value
         if (state.book == null) return
         preloadJob?.cancel()
+        if (targets.isEmpty()) return
         preloadJob = viewModelScope.launch {
             val session = onlineSession
             if (session != null && session.bookId == state.bookId) {
                 coroutineScope {
                     val semaphore = Semaphore(3)
-                    for (index in indices) {
-                        launch { semaphore.withPermit { pageBitmap(index, reqW, reqH) } }
+                    for (target in targets) {
+                        val width = if (target.halfWidth) fullWidth / 2 else fullWidth
+                        launch { semaphore.withPermit { pageBitmap(target.pageIndex, width, fullHeight) } }
                     }
                 }
             } else {
-                for (index in indices) {
-                    pageBitmap(index, reqW, reqH)
+                for (target in targets) {
+                    val width = if (target.halfWidth) fullWidth / 2 else fullWidth
+                    pageBitmap(target.pageIndex, width, fullHeight)
                 }
             }
         }

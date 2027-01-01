@@ -6,6 +6,8 @@ import android.util.LruCache
 import com.zenkit.comics.domain.Comic
 import com.zenkit.comics.domain.PageSize
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 
 /** 按字节数计量的位图内存缓存，避免翻页与书架封面重复解码导致 OOM。 */
@@ -42,10 +44,11 @@ class PageBitmapCache(maxBytes: Int) {
 /** 解码后的页面：位图与（本次新解码才有的）原始尺寸；命中内存缓存时 size 为 null。 */
 data class LoadedPage(val bitmap: Bitmap, val size: PageSize? = null)
 
-/** 页面与封面解码入口：先查内存缓存，未命中时按目标尺寸降采样解码。 */
+/** 页面与封面解码入口：先查内存缓存，未命中时按目标尺寸降采样解码；封面另外落盘为缩略图。 */
 class PageImageLoader(
     context: Context,
     private val cache: PageBitmapCache = PageBitmapCache.defaultFor(context),
+    private val coverThumbs: CoverThumbStore = CoverThumbStore(File(context.filesDir, "cover_thumbs")),
 ) {
     /**
      * @param materialize 来源每次 open 都会整条解压（RAR / 7Z）时传 true：只读一次整页字节再解码，
@@ -81,6 +84,11 @@ class PageImageLoader(
     fun loadCover(book: Comic, reqW: Int, reqH: Int, sourceFactory: (Comic) -> ComicPageSource): Bitmap? {
         val key = "${book.id}:cover:$reqW:$reqH"
         cache.get(key)?.let { return it }
+        val thumbFile = coverThumbs.localFile(book.sourcePath)
+        decodeThumb(coverThumbs.read(thumbFile), reqW, reqH)?.let { bitmap ->
+            cache.put(key, bitmap)
+            return bitmap
+        }
         val source = runCatching { sourceFactory(book) }.getOrNull() ?: return null
         val bitmap = try {
             val coverKey = source.coverKey ?: source.pages.firstOrNull() ?: return null
@@ -96,16 +104,23 @@ class PageImageLoader(
             runCatching { source.close() }
         } ?: return null
         cache.put(key, bitmap)
+        saveThumb(thumbFile, bitmap)
         return bitmap
     }
 
-    /** 用已下载好的图片字节解码封面（在线图源：先走磁盘缓存，再进内存缓存）。 */
+    /** 用已下载好的图片字节解码封面（在线图源：先走磁盘缓存，再进内存缓存，并落盘缩略图）。 */
     fun loadCoverBytes(bookId: Long, reqW: Int, reqH: Int, open: () -> InputStream): Bitmap? {
         val key = "$bookId:cover:$reqW:$reqH"
         cache.get(key)?.let { return it }
+        val thumbFile = coverThumbs.onlineFile(bookId, reqW, reqH)
+        decodeThumb(coverThumbs.read(thumbFile), reqW, reqH)?.let { bitmap ->
+            cache.put(key, bitmap)
+            return bitmap
+        }
         val bytes = runCatching { open().use { it.readBytes() } }.getOrNull() ?: return null
         val bitmap = BitmapDecoding.decodeSampled({ ByteArrayInputStream(bytes) }, reqW, reqH) ?: return null
         cache.put(key, bitmap)
+        saveThumb(thumbFile, bitmap)
         return bitmap
     }
 
@@ -123,8 +138,35 @@ class PageImageLoader(
         cache.evictBook(bookId)
     }
 
-    /** 只清除某本漫画的封面内存缓存（书架「刷新封面」时使用，不动已读页面）。 */
-    fun evictCover(bookId: Long) {
-        cache.evictPrefix("$bookId:cover:")
+    /** 只清除某本漫画的封面缓存（内存 + 磁盘缩略图；书架「刷新封面」时使用，不动已读页面）。 */
+    fun evictCover(book: Comic) {
+        cache.evictPrefix("${book.id}:cover:")
+        if (book.isOnline) {
+            coverThumbs.clearOnline(book.id)
+        } else {
+            coverThumbs.clearLocal(book.sourcePath)
+        }
+    }
+
+    /** 从磁盘缩略图解码封面；尺寸不符时降采样到目标尺寸。 */
+    private fun decodeThumb(bytes: ByteArray?, reqW: Int, reqH: Int): Bitmap? {
+        if (bytes == null) return null
+        return runCatching { BitmapDecoding.decodeSampled({ ByteArrayInputStream(bytes) }, reqW, reqH) }.getOrNull()
+    }
+
+    /** 将解码后的封面以 JPEG 写入磁盘缩略图缓存；失败不影响显示。 */
+    private fun saveThumb(file: File?, bitmap: Bitmap) {
+        if (file == null) return
+        runCatching {
+            val bytes = ByteArrayOutputStream().use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.JPEG, THUMB_QUALITY, out)) return
+                out.toByteArray()
+            }
+            coverThumbs.write(file, bytes)
+        }
+    }
+
+    companion object {
+        private const val THUMB_QUALITY = 85
     }
 }

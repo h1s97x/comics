@@ -79,6 +79,7 @@ import com.zenkit.comics.domain.Bookmark
 import com.zenkit.comics.domain.LayoutPolicy
 import com.zenkit.comics.domain.PageProgress
 import com.zenkit.comics.domain.PageRotation
+import com.zenkit.comics.domain.PreloadWindow
 import com.zenkit.comics.domain.ReaderBackground
 import com.zenkit.comics.domain.ReaderSettings
 import com.zenkit.comics.domain.ReadingDirection
@@ -357,16 +358,9 @@ private fun PagedReader(
             snapshotFlow { pagerState.currentPage }.collect { index ->
                 val spread = spreads.getOrNull(index) ?: return@collect
                 viewModel.onPageChanged(spread.pages.min())
-                val order = SpreadLayout.displayOrder(spread, settings.direction)
-                val reqW = if (order.size <= 1) screenWidthPx else screenWidthPx / 2
-                val neighbors = listOfNotNull(
-                    spreads.getOrNull(index + 1),
-                    spreads.getOrNull(index + 2),
-                    spreads.getOrNull(index - 1),
-                )
                 viewModel.preloadPages(
-                    neighbors.flatMap { SpreadLayout.displayOrder(it, settings.direction) },
-                    reqW,
+                    PreloadWindow.forSpreads(spreads, index),
+                    screenWidthPx,
                     screenHeightPx,
                 )
             }
@@ -469,8 +463,7 @@ private fun ScrollReader(
         snapshotFlow { listState.firstVisibleItemIndex }.collect { index ->
             val page = index.coerceIn(0, pages.lastIndex)
             viewModel.onPageChanged(page)
-            val preload = listOf(page + 1, page + 2, page + 3, page - 1).filter { it in pages.indices && it != page }
-            viewModel.preloadPages(preload, screenWidthPx, 0)
+            viewModel.preloadPages(PreloadWindow.scrollTargets(page, pages.size), screenWidthPx, 0)
         }
     }
     LaunchedEffect(jumpPage) {
