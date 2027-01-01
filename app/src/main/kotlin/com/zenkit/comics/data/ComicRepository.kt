@@ -42,6 +42,15 @@ interface ComicRepository {
 
     suspend fun getComic(bookId: Long): Comic?
 
+    /** 全部书架条目（按 id 升序），用于导出备份。 */
+    suspend fun getAllComics(): List<Comic>
+
+    /** 全部阅读进度，用于导出备份。 */
+    suspend fun getAllProgress(): List<ReadingProgress>
+
+    /** 全部书签，用于导出备份与导入时去重。 */
+    suspend fun getAllBookmarks(): List<Bookmark>
+
     suspend fun findOnlineComic(sourceId: String, remoteUrl: String): Comic?
 
     suspend fun getProgress(bookId: Long): ReadingProgress?
@@ -84,6 +93,12 @@ class RoomComicRepository(
         bookmarkDao.observeBookmarks(bookId).map { list -> list.map { it.toDomain() } }
 
     override suspend fun getComic(bookId: Long): Comic? = comicDao.getComic(bookId)?.toDomain()
+
+    override suspend fun getAllComics(): List<Comic> = comicDao.getAll().map { it.toDomain() }
+
+    override suspend fun getAllProgress(): List<ReadingProgress> = progressDao.getAll().map { it.toDomain() }
+
+    override suspend fun getAllBookmarks(): List<Bookmark> = bookmarkDao.getAll().map { it.toDomain() }
 
     override suspend fun findOnlineComic(sourceId: String, remoteUrl: String): Comic? =
         comicDao.findOnlineComic(sourceId, remoteUrl)?.toDomain()

@@ -3,6 +3,7 @@ package com.zenkit.comics.data
 import com.zenkit.comics.domain.source.SourceDemo
 import com.zenkit.comics.domain.source.SourceParseResult
 import com.zenkit.comics.domain.source.SourceRuleParser
+import com.zenkit.comics.domain.source.SourceSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -23,6 +24,9 @@ class SourceRepositoryTest {
         )
 
         override suspend fun get(id: String): SourceEntity? = items.value[id]
+
+        override suspend fun getAll(): List<SourceEntity> =
+            items.value.values.sortedWith(compareByDescending<SourceEntity> { it.updatedAt }.thenBy { it.name })
 
         override suspend fun upsert(entity: SourceEntity) {
             items.value = items.value + (entity.id to entity)
@@ -99,4 +103,34 @@ class SourceRepositoryTest {
         assertNull(repo.getSource("broken.source"))
         assertNotNull(repo.getStoredSource("broken.source"))
     }
+
+    @Test
+    fun `restoreSource keeps enabled state and timestamps and getAllStoredSources lists every source`() =
+        runBlocking<Unit> {
+            val repo = RoomSourceRepository(FakeSourceDao())
+            val restored = StoredSource(
+                summary = SourceSummary(
+                    id = "restored.source",
+                    name = "恢复的图源",
+                    version = "2.1",
+                    description = "来自备份",
+                    enabled = false,
+                    importedAt = 11L,
+                    updatedAt = 22L,
+                ),
+                ruleJson = "  ${SourceDemo.TEMPLATE_JSON.trim()}  ",
+            )
+            repo.restoreSource(restored)
+            repo.saveSource(demoRule, SourceDemo.TEMPLATE_JSON, now = 5L)
+
+            val stored = repo.getStoredSource("restored.source")
+            assertNotNull(stored)
+            assertEquals(restored.summary, stored.summary)
+            assertEquals(SourceDemo.TEMPLATE_JSON.trim(), stored.ruleJson)
+
+            val all = repo.getAllStoredSources()
+            assertEquals(2, all.size)
+            assertEquals("restored.source", all.first().summary.id)
+            assertEquals(setOf("restored.source", demoRule.id), all.map { it.summary.id }.toSet())
+        }
 }

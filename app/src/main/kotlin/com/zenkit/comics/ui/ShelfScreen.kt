@@ -81,6 +81,8 @@ fun ShelfScreen(
     onImportFolder: () -> Unit,
     onImportArchive: () -> Unit,
     onOpenSources: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
     var sortMenu by remember { mutableStateOf(false) }
@@ -174,7 +176,7 @@ fun ShelfScreen(
                 Spacer(modifier = Modifier.width(ComicsSpacing.xs))
                 CircleIconButton(
                     icon = ComicsIconKind.Settings,
-                    label = "外观",
+                    label = "设置",
                     onClick = { themeDialog = true },
                 )
             }
@@ -326,11 +328,20 @@ fun ShelfScreen(
         }
 
         if (themeDialog) {
-            ThemeDialog(
+            SettingsDialog(
                 current = settings.themeMode,
+                sourceCount = state.sourceCount,
                 onSelect = {
                     themeDialog = false
                     viewModel.setThemeMode(it)
+                },
+                onExportBackup = {
+                    themeDialog = false
+                    onExportBackup()
+                },
+                onImportBackup = {
+                    themeDialog = false
+                    onImportBackup()
                 },
                 onDismiss = { themeDialog = false },
             )
@@ -933,9 +944,12 @@ private fun EmptyShelf(
 }
 
 @Composable
-private fun ThemeDialog(
+private fun SettingsDialog(
     current: ThemeMode,
+    sourceCount: Int,
     onSelect: (ThemeMode) -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val palette = LocalComicsPalette.current
@@ -943,17 +957,53 @@ private fun ThemeDialog(
         onDismissRequest = onDismiss,
         containerColor = palette.surface,
         shape = ComicsShapes.Hero,
-        title = { Text(text = "外观", color = palette.text) },
+        title = { Text(text = "设置", color = palette.text) },
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                Text(
+                    text = "外观",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                )
                 ThemeMode.entries.forEach { mode ->
                     OptionRow(
                         label = mode.label,
                         selected = mode == current,
                         onClick = { onSelect(mode) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "数据备份",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.accent,
+                )
+                Text(
+                    text = "备份包含主题与阅读设置、$sourceCount 个图源、书架条目、阅读进度和书签，不含本地漫画文件与离线章节缓存。" +
+                        "导入时会合并到现有数据并恢复设置，不会删除已有内容。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PillActionButton(
+                        label = "导出备份",
+                        icon = ComicsIconKind.Download,
+                        modifier = Modifier.weight(1f),
+                        onClick = onExportBackup,
+                    )
+                    PillActionButton(
+                        label = "导入备份",
+                        icon = ComicsIconKind.Archive,
+                        primary = false,
+                        modifier = Modifier.weight(1f),
+                        onClick = onImportBackup,
                     )
                 }
             }

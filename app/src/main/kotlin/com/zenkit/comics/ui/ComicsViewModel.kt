@@ -6,6 +6,9 @@ import android.view.KeyEvent
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.zenkit.comics.data.BackupImportResult
+import com.zenkit.comics.data.BackupReport
+import com.zenkit.comics.data.BackupService
 import com.zenkit.comics.data.BitmapDecoding
 import com.zenkit.comics.data.ComicImporter
 import com.zenkit.comics.data.ComicPageSource
@@ -201,6 +204,7 @@ class ComicsViewModel(
     private val sourceRepository: SourceRepository,
     private val sourceEngine: SourceEngine,
     private val onlineCache: OnlinePageCache,
+    private val backupService: BackupService,
     private val now: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val _settings = MutableStateFlow(AppSettings())
@@ -326,6 +330,40 @@ class ComicsViewModel(
             showMessage("已刷新《${comic.title}》的封面")
         }
     }
+
+    /** 导出备份 JSON 到用户选定的文件（系统文件选择器）。 */
+    fun exportBackup(uri: Uri) {
+        viewModelScope.launch {
+            val json = withContext(Dispatchers.IO) {
+                runCatching { backupService.exportBackup() }.getOrNull()
+            }
+            if (json == null) {
+                showMessage("导出备份失败：无法读取当前数据")
+                return@launch
+            }
+            val saved = withContext(Dispatchers.IO) { importer.writeText(uri, json) }
+            showMessage(if (saved) "备份已导出" else "导出备份失败：无法写入所选文件")
+        }
+    }
+
+    /** 导入用户选定的备份文件：校验后合并图源、书架、进度与书签，并恢复设置。 */
+    fun importBackup(uri: Uri) {
+        viewModelScope.launch {
+            val text = withContext(Dispatchers.IO) { importer.readText(uri, MAX_BACKUP_BYTES) }
+            if (text == null) {
+                showMessage("无法读取备份文件：请确认文件为 UTF-8 文本且不超过 8 MB")
+                return@launch
+            }
+            when (val result = backupService.importBackup(text)) {
+                is BackupImportResult.Success -> showMessage(importSummary(result.report))
+                is BackupImportResult.Failure -> showMessage(result.message)
+            }
+        }
+    }
+
+    private fun importSummary(report: BackupReport): String =
+        "已导入备份：图源 ${report.sourcesRestored} 个，新增漫画 ${report.comicsAdded} 本，匹配 ${report.comicsMatched} 本，" +
+            "未匹配跳过 ${report.comicsSkipped} 本，进度 ${report.progressRestored} 条，书签 ${report.bookmarksRestored} 条"
 
     fun updateReaderSettings(transform: (ReaderSettings) -> ReaderSettings) {
         viewModelScope.launch { settingsStore.updateReader(transform) }
@@ -1486,6 +1524,7 @@ class ComicsViewModel(
     companion object {
         private const val KEY_OPEN_BOOK = "open_book_id"
         private const val MAX_SOURCE_BYTES = 64 * 1024
+        private const val MAX_BACKUP_BYTES = 8 * 1024 * 1024
         private const val MAX_SEARCH_PAGES = 10
         private const val MAX_SEARCH_RESULTS = 200
     }

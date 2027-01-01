@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
                     sourceRepository = container.sourceRepository,
                     sourceEngine = container.sourceEngine,
                     onlineCache = container.onlineCache,
+                    backupService = container.backupService,
                 )
             }
         }

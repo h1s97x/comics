@@ -14,6 +14,9 @@ interface ComicDao {
     @Query("SELECT * FROM comics WHERE id = :bookId")
     suspend fun getComic(bookId: Long): ComicEntity?
 
+    @Query("SELECT * FROM comics ORDER BY id ASC")
+    suspend fun getAll(): List<ComicEntity>
+
     @Query("SELECT * FROM comics WHERE sourceId = :sourceId AND remoteUrl = :remoteUrl LIMIT 1")
     suspend fun findOnlineComic(sourceId: String, remoteUrl: String): ComicEntity?
 
@@ -38,6 +41,9 @@ interface ProgressDao {
     @Query("SELECT * FROM reading_progress WHERE bookId = :bookId")
     suspend fun getProgress(bookId: Long): ProgressEntity?
 
+    @Query("SELECT * FROM reading_progress ORDER BY bookId ASC")
+    suspend fun getAll(): List<ProgressEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(progress: ProgressEntity)
 
@@ -49,6 +55,9 @@ interface ProgressDao {
 interface BookmarkDao {
     @Query("SELECT * FROM bookmarks WHERE bookId = :bookId ORDER BY pageIndex ASC, id ASC")
     fun observeBookmarks(bookId: Long): Flow<List<BookmarkEntity>>
+
+    @Query("SELECT * FROM bookmarks ORDER BY bookId ASC, pageIndex ASC, id ASC")
+    suspend fun getAll(): List<BookmarkEntity>
 
     @Insert
     suspend fun insert(bookmark: BookmarkEntity): Long

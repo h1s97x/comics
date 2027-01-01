@@ -43,4 +43,12 @@ class AppContainer(context: Context) {
     val sourceEngine: SourceEngine by lazy { SourceEngine(httpFetcher) }
 
     val onlineCache: OnlinePageCache by lazy { OnlinePageCache(File(appContext.filesDir, "online"), httpFetcher) }
+
+    val backupService: BackupService by lazy {
+        BackupService(
+            repository = repository,
+            settingsGateway = settingsStore,
+            sourceRepository = sourceRepository,
+        )
+    }
 }

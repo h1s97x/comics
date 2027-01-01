@@ -47,6 +47,17 @@ class ComicImporter(
         }.getOrNull()
     }
 
+    /** 把文本写入系统文件选择器选中的文件（如导出备份 JSON），返回是否写入成功。 */
+    suspend fun writeText(uri: Uri, text: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            resolver.openOutputStream(uri, "wt")?.use { output ->
+                output.write(text.toByteArray(Charsets.UTF_8))
+                output.flush()
+                true
+            } ?: false
+        }.getOrDefault(false)
+    }
+
     /** 导入文件夹（ACTION_OPEN_DOCUMENT_TREE 返回的树 URI），只复制图片与 ComicInfo.xml。 */
     suspend fun importTree(treeUri: Uri): ImportResult {
         val staging = fileStore.newStagingDir()

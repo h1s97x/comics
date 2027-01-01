@@ -20,6 +20,12 @@ interface SourceRepository {
 
     suspend fun getStoredSource(id: String): StoredSource?
 
+    /** 全部图源（含规则 JSON），用于导出备份。 */
+    suspend fun getAllStoredSources(): List<StoredSource>
+
+    /** 备份恢复：按原样写入图源（保留启用状态与导入 / 更新时间）。 */
+    suspend fun restoreSource(stored: StoredSource)
+
     /** 新增或更新图源；更新时保留原有的启用状态与首次导入时间。 */
     suspend fun saveSource(rule: SourceRule, rawJson: String, now: Long, enabled: Boolean = true)
 
@@ -40,6 +46,25 @@ class RoomSourceRepository(private val dao: SourceDao) : SourceRepository {
     override suspend fun getStoredSource(id: String): StoredSource? {
         val entity = dao.get(id) ?: return null
         return StoredSource(summary = entity.toSummary(), ruleJson = entity.ruleJson)
+    }
+
+    override suspend fun getAllStoredSources(): List<StoredSource> =
+        dao.getAll().map { entity -> StoredSource(summary = entity.toSummary(), ruleJson = entity.ruleJson) }
+
+    override suspend fun restoreSource(stored: StoredSource) {
+        val summary = stored.summary
+        dao.upsert(
+            SourceEntity(
+                id = summary.id,
+                name = summary.name,
+                version = summary.version,
+                description = summary.description,
+                enabled = summary.enabled,
+                ruleJson = stored.ruleJson.trim(),
+                importedAt = summary.importedAt,
+                updatedAt = summary.updatedAt,
+            ),
+        )
     }
 
     override suspend fun saveSource(rule: SourceRule, rawJson: String, now: Long, enabled: Boolean) {

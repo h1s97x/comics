@@ -2,6 +2,7 @@ package com.zenkit.comics.data
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
@@ -19,6 +20,7 @@ import com.zenkit.comics.domain.ShelfSort
 import com.zenkit.comics.domain.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.io.IOException
 
@@ -27,12 +29,23 @@ val Context.comicsSettingsDataStore: DataStore<Preferences> by preferencesDataSt
 /** 应用与阅读设置（DataStore Preferences）：主题、书架排序与阅读页选项。 */
 class SettingsStore(
     private val dataStore: DataStore<Preferences>,
-) {
+) : BackupSettingsGateway {
     val settings: Flow<AppSettings> = dataStore.data
         .catch { e ->
             if (e is IOException) emit(emptyPreferences()) else throw e
         }
         .map { prefs -> read(prefs) }
+
+    override suspend fun current(): AppSettings = settings.first()
+
+    /** 备份导入：整组覆盖主题、书架排序与全部阅读设置。 */
+    override suspend fun replace(settings: AppSettings) {
+        dataStore.edit { prefs ->
+            prefs[KEY_THEME_MODE] = settings.themeMode.name
+            prefs[KEY_SHELF_SORT] = settings.shelfSort.name
+            writeReader(prefs, settings.reader)
+        }
+    }
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[KEY_THEME_MODE] = mode.name }
@@ -45,19 +58,22 @@ class SettingsStore(
     suspend fun updateReader(transform: (ReaderSettings) -> ReaderSettings) {
         dataStore.edit { prefs ->
             val current = read(prefs).reader
-            val next = transform(current)
-            prefs[KEY_READING_MODE] = next.readingMode.name
-            prefs[KEY_DIRECTION] = next.direction.name
-            prefs[KEY_WEBTOON_GAP] = next.webtoonGap
-            prefs[KEY_BACKGROUND] = next.background.name
-            prefs[KEY_KEEP_SCREEN_ON] = next.keepScreenOn
-            prefs[KEY_DOUBLE_PAGE_COVER] = next.doublePageCover
-            prefs[KEY_BRIGHTNESS] = ReaderSettings.clampBrightness(next.brightness)
-            prefs[KEY_VOLUME_KEYS] = next.volumeKeys
-            prefs[KEY_PAGE_ROTATION] = next.pageRotation.name
-            prefs[KEY_CROP_MARGINS] = next.cropMargins
-            prefs[KEY_LANDSCAPE_DOUBLE_PAGE] = next.landscapeDoublePage
+            writeReader(prefs, transform(current))
         }
+    }
+
+    private fun writeReader(prefs: MutablePreferences, next: ReaderSettings) {
+        prefs[KEY_READING_MODE] = next.readingMode.name
+        prefs[KEY_DIRECTION] = next.direction.name
+        prefs[KEY_WEBTOON_GAP] = next.webtoonGap
+        prefs[KEY_BACKGROUND] = next.background.name
+        prefs[KEY_KEEP_SCREEN_ON] = next.keepScreenOn
+        prefs[KEY_DOUBLE_PAGE_COVER] = next.doublePageCover
+        prefs[KEY_BRIGHTNESS] = ReaderSettings.clampBrightness(next.brightness)
+        prefs[KEY_VOLUME_KEYS] = next.volumeKeys
+        prefs[KEY_PAGE_ROTATION] = next.pageRotation.name
+        prefs[KEY_CROP_MARGINS] = next.cropMargins
+        prefs[KEY_LANDSCAPE_DOUBLE_PAGE] = next.landscapeDoublePage
     }
 
     private fun read(prefs: Preferences): AppSettings = AppSettings(

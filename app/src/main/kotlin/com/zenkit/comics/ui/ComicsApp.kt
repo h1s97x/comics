@@ -50,6 +50,16 @@ fun ComicsApp(viewModel: ComicsViewModel) {
     ) { uri ->
         if (uri != null) viewModel.importSourceFile(uri)
     }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) viewModel.exportBackup(uri)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) viewModel.importBackup(uri)
+    }
 
     LaunchedEffect(shelf.message) {
         val message = shelf.message ?: return@LaunchedEffect
@@ -100,6 +110,17 @@ fun ComicsApp(viewModel: ComicsViewModel) {
                 settings = settings,
                 onImportFolder = { folderLauncher.launch(null) },
                 onOpenSources = { viewModel.openSources() },
+                onExportBackup = { exportBackupLauncher.launch("zenkit-comics-backup.json") },
+                onImportBackup = {
+                    importBackupLauncher.launch(
+                        arrayOf(
+                            "application/json",
+                            "text/json",
+                            "text/plain",
+                            "application/octet-stream",
+                        ),
+                    )
+                },
                 onImportArchive = {
                     archiveLauncher.launch(
                         arrayOf(

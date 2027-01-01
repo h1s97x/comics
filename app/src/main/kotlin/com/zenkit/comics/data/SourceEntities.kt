@@ -39,6 +39,9 @@ interface SourceDao {
     @Query("SELECT * FROM sources WHERE id = :id")
     suspend fun get(id: String): SourceEntity?
 
+    @Query("SELECT * FROM sources ORDER BY updatedAt DESC, name ASC")
+    suspend fun getAll(): List<SourceEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: SourceEntity)
 
