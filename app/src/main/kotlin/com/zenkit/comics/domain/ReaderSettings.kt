@@ -44,6 +44,8 @@ data class ReaderSettings(
     val pageRotation: PageRotation = PageRotation.NONE,
     /** 自动裁去页面四周纯色留白（白边 / 黑边）。 */
     val cropMargins: Boolean = false,
+    /** 横屏时单页模式自动按双页拼合显示（宽图仍独占一屏）。 */
+    val landscapeDoublePage: Boolean = true,
 ) {
     companion object {
         const val MIN_BRIGHTNESS = 0.2f

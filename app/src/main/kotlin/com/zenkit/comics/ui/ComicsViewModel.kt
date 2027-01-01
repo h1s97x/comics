@@ -21,8 +21,10 @@ import com.zenkit.comics.domain.AppSettings
 import com.zenkit.comics.domain.Bookmark
 import com.zenkit.comics.domain.Comic
 import com.zenkit.comics.domain.ComicFormat
+import com.zenkit.comics.domain.LayoutPolicy
 import com.zenkit.comics.domain.PageSize
 import com.zenkit.comics.domain.ReaderSettings
+import com.zenkit.comics.domain.ReadingMode
 import com.zenkit.comics.domain.ShelfComic
 import com.zenkit.comics.domain.ShelfFilter
 import com.zenkit.comics.domain.ShelfSort
@@ -210,6 +212,9 @@ class ComicsViewModel(
     private val searchQuery = MutableStateFlow("")
     private val shelfFilter = MutableStateFlow(ShelfFilter.ALL)
 
+    /** 当前设备是否处于横屏 / 宽屏方向（由界面根据配置上报），影响单页→双页的自动切换。 */
+    private val landscape = MutableStateFlow(false)
+
     private val _openBookId = MutableStateFlow<Long?>(null)
     val openBookId: StateFlow<Long?> = _openBookId.asStateFlow()
 
@@ -326,6 +331,20 @@ class ComicsViewModel(
         viewModelScope.launch { settingsStore.updateReader(transform) }
     }
 
+    /** 界面方向变化时调用：横屏下单页模式可自动按双页拼合排版，需要重算翻页单元。 */
+    fun setReaderLandscape(value: Boolean) {
+        if (landscape.value == value) return
+        landscape.value = value
+        recomputeSpreads(_settings.value.reader)
+    }
+
+    private fun effectiveMode(readerSettings: ReaderSettings): ReadingMode =
+        LayoutPolicy.effectiveReadingMode(
+            mode = readerSettings.readingMode,
+            isLandscape = landscape.value,
+            landscapeDoublePage = readerSettings.landscapeDoublePage,
+        )
+
     /** 处理音量键翻页；返回 true 表示按键已被消费（不再调节音量）。 */
     fun handleVolumeKey(keyCode: Int): Boolean {
         if (!_settings.value.reader.volumeKeys) return false
@@ -432,7 +451,7 @@ class ComicsViewModel(
                     val spreads = SpreadLayout.build(
                         pages.size,
                         loaded.pageSizes,
-                        readerSettings.readingMode,
+                        effectiveMode(readerSettings),
                         coverAlone = readerSettings.doublePageCover,
                     )
                     _reader.value = ReaderUiState(
@@ -572,7 +591,7 @@ class ComicsViewModel(
         val spreads = SpreadLayout.build(
             images.size,
             pageSizes,
-            readerSettings.readingMode,
+            effectiveMode(readerSettings),
             coverAlone = readerSettings.doublePageCover,
         )
         if (_openBookId.value != bookId) return
@@ -889,7 +908,7 @@ class ComicsViewModel(
         val spreads = SpreadLayout.build(
             state.pages.size,
             state.pageSizes,
-            readerSettings.readingMode,
+            effectiveMode(readerSettings),
             coverAlone = readerSettings.doublePageCover,
         )
         if (spreads != state.spreads) {

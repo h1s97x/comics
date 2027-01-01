@@ -56,6 +56,7 @@ class SettingsStore(
             prefs[KEY_VOLUME_KEYS] = next.volumeKeys
             prefs[KEY_PAGE_ROTATION] = next.pageRotation.name
             prefs[KEY_CROP_MARGINS] = next.cropMargins
+            prefs[KEY_LANDSCAPE_DOUBLE_PAGE] = next.landscapeDoublePage
         }
     }
 
@@ -73,6 +74,7 @@ class SettingsStore(
             volumeKeys = prefs[KEY_VOLUME_KEYS] ?: false,
             pageRotation = enumOrDefault(prefs[KEY_PAGE_ROTATION], PageRotation.NONE),
             cropMargins = prefs[KEY_CROP_MARGINS] ?: false,
+            landscapeDoublePage = prefs[KEY_LANDSCAPE_DOUBLE_PAGE] ?: true,
         ),
     )
 
@@ -92,5 +94,6 @@ class SettingsStore(
         val KEY_VOLUME_KEYS = booleanPreferencesKey("volume_keys")
         val KEY_PAGE_ROTATION = stringPreferencesKey("page_rotation")
         val KEY_CROP_MARGINS = booleanPreferencesKey("crop_margins")
+        val KEY_LANDSCAPE_DOUBLE_PAGE = booleanPreferencesKey("landscape_double_page")
     }
 }

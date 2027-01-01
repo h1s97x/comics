@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -75,6 +76,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.zenkit.comics.domain.Bookmark
+import com.zenkit.comics.domain.LayoutPolicy
 import com.zenkit.comics.domain.PageProgress
 import com.zenkit.comics.domain.PageRotation
 import com.zenkit.comics.domain.ReaderBackground
@@ -117,6 +119,12 @@ fun ReaderScreen(
 ) {
     // 阅读器控制层仅在书籍已打开时渲染；错误与加载态不显示设置面板。
     val background = Color(settings.background.argb)
+    val configuration = LocalConfiguration.current
+    val landscape = LayoutPolicy.isLandscape(
+        configuration.screenWidthDp.toFloat(),
+        configuration.screenHeightDp.toFloat(),
+    )
+    LaunchedEffect(landscape) { viewModel.setReaderLandscape(landscape) }
     var chromeVisible by remember { mutableStateOf(true) }
     var zoomed by remember { mutableStateOf(false) }
     var jumpPage by remember { mutableStateOf<Int?>(null) }
@@ -781,6 +789,7 @@ private fun BoxScope.ChapterDrawer(
         Column(
             modifier = Modifier
                 .fillMaxHeight()
+                .widthIn(max = 420.dp)
                 .fillMaxWidth(0.86f)
                 .clip(RoundedCornerShape(topStart = 26.dp, bottomStart = 26.dp))
                 .background(palette.surface)
@@ -1050,6 +1059,7 @@ private fun BoxScope.ReaderSettingsSheet(
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 680.dp)
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
                 .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
@@ -1100,6 +1110,17 @@ private fun BoxScope.ReaderSettingsSheet(
                             selected = mode == settings.readingMode,
                             onClick = { onUpdate { it.copy(readingMode = mode) } },
                             modifier = Modifier.padding(vertical = 2.dp),
+                        )
+                    }
+                }
+                if (settings.readingMode == ReadingMode.SINGLE) {
+                    Spacer(modifier = Modifier.height(ComicsSpacing.md))
+                    SectionCard {
+                        ToggleRow(
+                            title = "横屏自动双页",
+                            subtitle = "横屏时单页模式按双页拼合显示，宽图仍单独占一屏；关闭后横屏也保持单页",
+                            checked = settings.landscapeDoublePage,
+                            onCheckedChange = { enable -> onUpdate { it.copy(landscapeDoublePage = enable) } },
                         )
                     }
                 }

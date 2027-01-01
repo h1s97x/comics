@@ -8,6 +8,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.zenkit.comics.domain.AppSettings
+import com.zenkit.comics.domain.LayoutPolicy
 import com.zenkit.comics.domain.PageProgress
 import com.zenkit.comics.domain.ShelfComic
 import com.zenkit.comics.domain.ShelfFilter
@@ -85,11 +87,12 @@ fun ShelfScreen(
     var themeDialog by remember { mutableStateOf(false) }
     val continueReading = remember(state.comics) { ShelfSorter.recentlyRead(state.comics) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(palette.background),
     ) {
+        val shelfColumns = LayoutPolicy.shelfColumns(maxWidth.value)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -208,7 +211,7 @@ fun ShelfScreen(
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(shelfColumns),
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),

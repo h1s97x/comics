@@ -28,5 +28,6 @@ class ReaderSettingsTest {
         assertTrue(settings.webtoonGap)
         assertEquals(PageRotation.NONE, settings.pageRotation)
         assertFalse(settings.cropMargins)
+        assertTrue(settings.landscapeDoublePage)
     }
 }
